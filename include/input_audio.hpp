@@ -1,11 +1,23 @@
 #pragma once
 
 #include <SDL2/SDL.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
+
+/**
+ * @brief Tipos de efectos de sonido de interfaz disponibles.
+ */
+enum class UiSfx {
+    Button = 0,
+    Confirm,
+    Back,
+    ToggleOn,
+    ToggleOff,
+};
 
 /**
  * @brief Subsistema SDL2 encargado de la cola de audio del juego, SFX de interfaz y mandos.
@@ -32,12 +44,13 @@ public:
     /** @brief Devuelve los milisegundos de audio actualmente encolados en el dispositivo SDL2. */
     double queued_audio_ms() const;
 
-    /** @brief Carga el sonido UI (`ps5-selection-button.mp3` u otro `.mp3`/`.wav`) y abre el mezclador de voces. */
-    bool init_ui_audio(const std::filesystem::path& sound_dir);
+    /** @brief Carga el sonido principal de botones y los SFX adicionales de PPSSPP (`sfx_*.wav`). */
+    bool init_ui_audio(const std::filesystem::path& sound_dir,
+                       const std::filesystem::path& ppsspp_sfx_dir = {});
     /** @brief Detiene y libera el dispositivo de audio dedicado a efectos de interfaz. */
     void shutdown_ui_audio();
-    /** @brief Dispara una voz superpuesta del sonido UI con ganancia `volume` (normalmente al 70%). */
-    void play_ui_sound(float volume = 1.0f);
+    /** @brief Dispara una voz superpuesta del sonido UI indicado con ganancia `volume`. */
+    void play_ui_sound(float volume = 1.0f, UiSfx kind = UiSfx::Button);
 
     /** @brief Enumera y abre los mandos SDL_GameController conectados al iniciar. */
     void init_controllers();
@@ -58,6 +71,7 @@ public:
 
 private:
     struct ActiveVoice {
+        size_t bank_idx = 0;
         size_t pos = 0;
         float gain = 1.0f;
         bool active = false;
@@ -71,7 +85,8 @@ private:
 
     SDL_AudioDeviceID ui_audio_dev_ = 0;
     int ui_sample_rate_ = 44100;
-    std::vector<int16_t> ui_sfx_stereo_;
+    static constexpr size_t kUiSfxCount = 5;
+    std::array<std::vector<int16_t>, kUiSfxCount> ui_sfx_banks_;
     static constexpr size_t kMaxUiVoices = 8;
     ActiveVoice ui_voices_[kMaxUiVoices]{};
 

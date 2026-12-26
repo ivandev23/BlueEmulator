@@ -619,7 +619,8 @@ void OverlayUI::scan_browser_dir(const fs::path& dir) {
               });
 }
 
-void OverlayUI::render_file_browser_modal(HostConfig& cfg,
+void OverlayUI::render_file_browser_modal(InputAudioSystem& input_audio,
+                                          HostConfig& cfg,
                                           const fs::path& app_root,
                                           OverlayActions& actions) {
     const char* modal_title = (browser_mode_ == BrowserMode::PickFolder)
@@ -681,12 +682,13 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
         }
         ImGui::PopStyleColor();
 
-        if (ImGui::Checkbox("Usar siempre explorador del sistema", &cfg.use_system_file_dialog)) {
+        if (checkbox_with_sfx("Usar siempre explorador del sistema", &cfg.use_system_file_dialog,
+                              input_audio, cfg)) {
             save_host_config(cfg, app_root);
         }
         if (browser_mode_ == BrowserMode::PickIso) {
             ImGui::SameLine();
-            if (ImGui::Checkbox("Ver todos", &browser_show_all_files_)) {
+            if (checkbox_with_sfx("Ver todos", &browser_show_all_files_, input_audio, cfg)) {
                 scan_browser_dir(browser_dir_);
             }
         }
@@ -734,6 +736,7 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
                             }
                             save_host_config(cfg, app_root);
                             actions.request_load_iso = e.path.string();
+                            trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Confirm);
                             browser_mode_ = BrowserMode::None;
                             ImGui::CloseCurrentPopup();
                             break;
@@ -784,8 +787,8 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
             if (!can_open) ImGui::BeginDisabled();
             const bool sel_is_dir =
                 can_open && browser_entries_[browser_selected_].is_dir;
-            if (ImGui::Button(sel_is_dir ? "Entrar en Carpeta" : "Abrir y Jugar",
-                              ImVec2(175.0f, 32.0f))) {
+            if (button_with_sfx(sel_is_dir ? "Entrar en Carpeta" : "Abrir y Jugar", 175.0f, 32.0f,
+                                sel_is_dir ? UiSfx::Button : UiSfx::Confirm, input_audio, cfg)) {
                 const auto chosen = browser_entries_[browser_selected_];
                 if (chosen.is_dir) {
                     scan_browser_dir(chosen.path);
@@ -809,8 +812,11 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
         }
 
         ImGui::SameLine();
-        if (ImGui::Button("Cancelar", ImVec2(110.0f, 32.0f)) ||
+        if (button_with_sfx("Cancelar", 110.0f, 32.0f, UiSfx::Back, input_audio, cfg) ||
             (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+            if (!explicit_sfx_played_) {
+                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Back);
+            }
             browser_mode_ = BrowserMode::None;
             ImGui::CloseCurrentPopup();
         }
@@ -897,7 +903,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                 gallery_detail_open_ = false;
                 gallery_focus_covers_ = true;
                 hero_fade_ = 0.20f;
-                trigger_ui_sound(input_audio, cfg);
+                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Back);
             }
             if (!library_.empty()) {
                 int tab_delta = (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) ? 1 : 0) -
@@ -918,7 +924,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                 cfg.iso_path = g_start.path.string();
                 save_host_config(cfg, app_root);
                 actions.request_load_iso = g_start.path.string();
-                trigger_ui_sound(input_audio, cfg);
+                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Confirm);
             }
         }
 
@@ -1268,7 +1274,8 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                 const auto& g_det = library_[selected_game_];
                 ImGui::BeginChild("GalleryDetailBar", ImVec2(0.0f, 44.0f), true,
                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-                if (ImGui::Button("< Volver a Caratulas", ImVec2(190.0f, 28.0f))) {
+                if (button_with_sfx("< Volver a Caratulas", 190.0f, 28.0f, UiSfx::Back,
+                                    input_audio, cfg)) {
                     gallery_detail_open_ = false;
                     gallery_focus_covers_ = true;
                     hero_fade_ = 0.20f;
@@ -1392,6 +1399,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                     cfg.iso_path = g.path.string();
                     save_host_config(cfg, app_root);
                     actions.request_load_iso = g.path.string();
+                    trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Confirm);
                 }
                 ImGui::PopID();
             }
@@ -1432,13 +1440,13 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
     ImGui::End();
 
     if (browser_mode_ != BrowserMode::None) {
-        render_file_browser_modal(cfg, app_root, actions);
+        render_file_browser_modal(input_audio, cfg, app_root, actions);
     }
 }
 
 void OverlayUI::render_game_detail_panel(LibretroHost& host,
                                          const GLRenderer& renderer,
-                                         const InputAudioSystem& input_audio,
+                                         InputAudioSystem& input_audio,
                                          HostConfig& cfg,
                                          const fs::path& app_root,
                                          double current_fps,
@@ -1567,7 +1575,8 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
             ImGui::PushStyleColor(ImGuiCol_Button, rgba(HostPalette::kIceBlue));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.84f, 0.95f, 1.0f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_Text, rgba(HostPalette::kBgDark));
-            if (ImGui::Button("  JUGAR AHORA  ", ImVec2(210.0f, launch_h))) {
+            if (button_with_sfx("  JUGAR AHORA  ", 210.0f, launch_h, UiSfx::Confirm,
+                                input_audio, cfg)) {
                 cfg.iso_path = game.path.string();
                 save_host_config(cfg, app_root);
                 actions.request_load_iso = game.path.string();
@@ -1589,7 +1598,8 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
             if (latest_slot > 0) {
                 ImGui::SameLine();
                 std::string cont_lbl = "Continuar (Slot " + std::to_string(latest_slot) + ")";
-                if (ImGui::Button(cont_lbl.c_str(), ImVec2(190.0f, launch_h))) {
+                if (button_with_sfx(cont_lbl.c_str(), 190.0f, launch_h, UiSfx::Confirm,
+                                    input_audio, cfg)) {
                     cfg.iso_path = game.path.string();
                     save_host_config(cfg, app_root);
                     actions.request_load_iso = game.path.string();
@@ -1597,7 +1607,8 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Checkbox("Arrancar este juego automaticamente al abrir", &cfg.auto_boot)) {
+            if (checkbox_with_sfx("Arrancar este juego automaticamente al abrir", &cfg.auto_boot,
+                                  input_audio, cfg)) {
                 cfg.iso_path = game.path.string();
                 save_host_config(cfg, app_root);
                 show_toast(cfg.auto_boot ? "Inicio automatico activado" : "Inicio automatico desactivado");
@@ -1746,7 +1757,8 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
                         pop_font();
 
                         if (exists) {
-                            if (ImGui::Button("Jugar##play", ImVec2(thumb_w - 32.0f, 24.0f))) {
+                            if (button_with_sfx("Jugar##play", thumb_w - 32.0f, 24.0f, UiSfx::Confirm,
+                                                input_audio, cfg)) {
                                 cfg.iso_path = game.path.string();
                                 actions.request_load_iso = game.path.string();
                                 actions.request_load_state_after_boot = s;
@@ -1773,7 +1785,7 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
 
                 if (ImGui::BeginTabItem("Video y Audio", nullptr, tab_flags(1))) {
                     launcher_tab_idx_ = 1;
-                    render_video_core_tab(host, cfg, actions);
+                    render_video_core_tab(host, input_audio, cfg, actions);
                     ImGui::EndTabItem();
                 }
 

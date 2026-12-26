@@ -327,14 +327,14 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    InputAudioSystem input_audio;
-    input_audio.init_controllers();
-    input_audio.init_ui_audio(app_root / "assets" / "sound");
-
     fs::path core_path = resolve_path(app_root, cfg.core_path);
     fs::path system_dir = resolve_path(app_root, cfg.system_dir);
     fs::path save_dir = resolve_path(user_root, cfg.save_dir);
     fs::path icon_path = app_root / "assets" / "icon.png";
+
+    InputAudioSystem input_audio;
+    input_audio.init_controllers();
+    input_audio.init_ui_audio(app_root / "assets" / "sound", system_dir / "PPSSPP");
     set_window_icon_safe(window, icon_path);
 
     OverlayUI overlay;
@@ -465,7 +465,8 @@ int main(int argc, char** argv) {
                 if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
                     overlay.toggle();
                     if (overlay.is_visible()) input_audio.clear_audio();
-                    input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume);
+                    input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume,
+                                              overlay.is_visible() ? UiSfx::Button : UiSfx::Back);
                 }
             } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                 SDL_Keycode sym = ev.key.keysym.sym;
@@ -476,10 +477,12 @@ int main(int argc, char** argv) {
                     }
                 } else if (sym == SDLK_F5 && host.is_game_loaded()) {
                     if (save_slot_with_thumb(overlay.active_slot())) {
+                        input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume, UiSfx::Confirm);
                         overlay.show_toast("Estado guardado (Slot " + std::to_string(overlay.active_slot()) + ")");
                     }
                 } else if (sym == SDLK_F8 && host.is_game_loaded()) {
                     if (host.load_state_slot(overlay.active_slot())) {
+                        input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume, UiSfx::Confirm);
                         overlay.show_toast("Estado cargado (Slot " + std::to_string(overlay.active_slot()) + ")");
                     }
                 } else if (sym == SDLK_F12) {
@@ -493,6 +496,7 @@ int main(int argc, char** argv) {
                     }
                 } else if (sym == SDLK_ESCAPE && overlay.is_visible()) {
                     overlay.set_visible(false);
+                    input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume, UiSfx::Back);
                 }
             }
         }
@@ -509,7 +513,8 @@ int main(int argc, char** argv) {
             if (l3_r3_down && !l3_r3_latched) {
                 overlay.toggle();
                 if (overlay.is_visible()) input_audio.clear_audio();
-                input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume);
+                input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume,
+                                          overlay.is_visible() ? UiSfx::Button : UiSfx::Back);
             }
             l3_r3_latched = l3_r3_down;
         } else {

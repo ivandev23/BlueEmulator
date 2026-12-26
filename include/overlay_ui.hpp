@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 struct ImFont;
@@ -29,6 +30,7 @@ inline constexpr float kActionAlt[4] = {0.749f, 0.918f, 1.000f, 0.95f};
 class GLRenderer;
 class InputAudioSystem;
 class LibretroHost;
+enum class UiSfx;
 
 /** @brief Acciones diferidas emitidas por la interfaz ImGui hacia el bucle principal (`main.cpp`). */
 struct OverlayActions {
@@ -140,7 +142,7 @@ private:
                              OverlayActions& actions);
     void render_game_detail_panel(LibretroHost& host,
                                   const GLRenderer& renderer,
-                                  const InputAudioSystem& input_audio,
+                                  InputAudioSystem& input_audio,
                                   HostConfig& cfg,
                                   const std::filesystem::path& app_root,
                                   double current_fps,
@@ -156,7 +158,8 @@ private:
                               BrowserMode mode, HostConfig& cfg,
                               const std::filesystem::path& app_root);
     void scan_browser_dir(const std::filesystem::path& dir);
-    void render_file_browser_modal(HostConfig& cfg,
+    void render_file_browser_modal(InputAudioSystem& input_audio,
+                                   HostConfig& cfg,
                                    const std::filesystem::path& app_root,
                                    OverlayActions& actions);
 
@@ -168,7 +171,8 @@ private:
                              OverlayActions& actions);
     void render_movelist_tab();
     void render_controls_tab(const InputAudioSystem& input_audio);
-    void render_video_core_tab(LibretroHost& host, HostConfig& cfg, OverlayActions& actions);
+    void render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
+                               HostConfig& cfg, OverlayActions& actions);
     void render_console_tab(const LibretroHost& host,
                             const GLRenderer& renderer,
                             const InputAudioSystem& input_audio,
@@ -197,7 +201,12 @@ private:
     void render_splash_screen();
     void release_splash_textures();
     void trigger_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
-                          float gain = 1.0f);
+                          float gain = 1.0f, UiSfx kind = static_cast<UiSfx>(0));
+    void suppress_last_item_auto_sfx();
+    bool checkbox_with_sfx(const char* label, bool* value,
+                           InputAudioSystem& input_audio, const HostConfig& cfg);
+    bool button_with_sfx(const char* label, float w, float h, UiSfx kind,
+                         InputAudioSystem& input_audio, const HostConfig& cfg);
     void update_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
                          bool ui_interactive);
 
@@ -235,6 +244,8 @@ private:
 
     // Console / Gamepad navigation & UI SFX tracking
     double last_sfx_time_ = -1.0;
+    bool explicit_sfx_played_ = false;
+    std::unordered_set<unsigned int> suppressed_sfx_ids_;
     bool had_modal_or_active_prev_ = false;
     int launcher_tab_idx_ = 0;
     int launcher_tab_req_ = -1;

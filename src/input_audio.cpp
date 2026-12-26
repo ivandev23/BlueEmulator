@@ -329,22 +329,22 @@ void SDLCALL InputAudioSystem::ui_audio_callback(void* userdata, Uint8* stream, 
     if (!stream || len <= 0) return;
 
     std::memset(stream, 0, static_cast<size_t>(len));
-    if (!self || self->ui_sfx_stereo_.empty()) return;
+    if (!self) return;
 
     int16_t* out = reinterpret_cast<int16_t*>(stream);
     const size_t total_samples = static_cast<size_t>(len) / sizeof(int16_t);
-    const size_t sfx_samples = self->ui_sfx_stereo_.size();
 
     for (size_t s = 0; s < total_samples; ++s) {
         int32_t acc = 0;
         for (size_t v = 0; v < kMaxUiVoices; ++v) {
             ActiveVoice& voice = self->ui_voices_[v];
             if (!voice.active) continue;
-            if (voice.pos < sfx_samples) {
-                acc += static_cast<int32_t>(self->ui_sfx_stereo_[voice.pos] * voice.gain);
+            const auto& bank = self->ui_sfx_banks_[voice.bank_idx];
+            if (voice.pos < bank.size()) {
+                acc += static_cast<int32_t>(bank[voice.pos] * voice.gain);
                 ++voice.pos;
             }
-            if (voice.pos >= sfx_samples) {
+            if (voice.pos >= bank.size()) {
                 voice.active = false;
             }
         }
@@ -352,11 +352,44 @@ void SDLCALL InputAudioSystem::ui_audio_callback(void* userdata, Uint8* stream, 
     }
 }
 
-bool InputAudioSystem::init_ui_audio(const fs::path& sound_dir) {
+bool InputAudioSystem::init_ui_audio(const fs::path& sound_dir, const fs::path& ppsspp_sfx_dir) {
     shutdown_ui_audio();
 
-    fs::path sound_file = find_ui_sound_file(sound_dir);
-    if (sound_file.empty()) {
+    fs::path button_file = find_ui_sound_file(sound_dir);
+    struct OptionalBank {
+        UiSfx kind;
+        const char* filename;
+    };
+    constexpr OptionalBank kOptionalBanks[] = {
+        {UiSfx::Confirm, "sfx_confirm.wav"},
+        {UiSfx::Back, "sfx_back.wav"},
+        {UiSfx::ToggleOn, "sfx_toggle_on.wav"},
+        {UiSfx::ToggleOff, "sfx_toggle_off.wav"},
+    };
+
+    auto find_optional = [&](const char* name) -> fs::path {
+        std::error_code ec;
+        if (!sound_dir.empty()) {
+            fs::path p = sound_dir / name;
+            if (fs::exists(p, ec) && fs::is_regular_file(p, ec)) return p;
+        }
+        if (!ppsspp_sfx_dir.empty()) {
+            fs::path p = ppsspp_sfx_dir / name;
+            if (fs::exists(p, ec) && fs::is_regular_file(p, ec)) return p;
+        }
+        return {};
+    };
+
+    bool any_source = !button_file.empty();
+    if (!any_source) {
+        for (const auto& entry : kOptionalBanks) {
+            if (!find_optional(entry.filename).empty()) {
+                any_source = true;
+                break;
+            }
+        }
+    }
+    if (!any_source) {
         return false;
     }
 
@@ -376,8 +409,25 @@ bool InputAudioSystem::init_ui_audio(const fs::path& sound_dir) {
     }
     ui_sample_rate_ = obtained.freq > 0 ? obtained.freq : 44100;
 
-    if (!decode_sound_to_stereo_s16(sound_file, ui_sample_rate_, ui_sfx_stereo_)) {
-        std::fprintf(stderr, "[Audio] Failed to decode UI sound: %s\n", sound_file.string().c_str());
+    bool loaded_any = false;
+    if (!button_file.empty()) {
+        if (decode_sound_to_stereo_s16(button_file, ui_sample_rate_,
+                                       ui_sfx_banks_[static_cast<size_t>(UiSfx::Button)])) {
+            loaded_any = true;
+        } else {
+            std::fprintf(stderr, "[Audio] Failed to decode UI sound: %s\n", button_file.string().c_str());
+        }
+    }
+
+    for (const auto& entry : kOptionalBanks) {
+        fs::path p = find_optional(entry.filename);
+        if (!p.empty() && decode_sound_to_stereo_s16(p, ui_sample_rate_,
+                                                     ui_sfx_banks_[static_cast<size_t>(entry.kind)])) {
+            loaded_any = true;
+        }
+    }
+
+    if (!loaded_any) {
         shutdown_ui_audio();
         return false;
     }
@@ -393,24 +443,39 @@ void InputAudioSystem::shutdown_ui_audio() {
     }
     for (auto& v : ui_voices_) {
         v.active = false;
+        v.bank_idx = 0;
         v.pos = 0;
     }
-    ui_sfx_stereo_.clear();
+    for (auto& bank : ui_sfx_banks_) {
+        bank.clear();
+    }
 }
 
-void InputAudioSystem::play_ui_sound(float volume) {
-    if (ui_audio_dev_ == 0 || ui_sfx_stereo_.empty()) return;
+void InputAudioSystem::play_ui_sound(float volume, UiSfx kind) {
+    if (ui_audio_dev_ == 0) return;
     const float clamped = std::clamp(volume, 0.0f, 1.0f);
     if (clamped <= 0.005f) return;
+
+    size_t bank_idx = static_cast<size_t>(kind);
+    if (bank_idx >= kUiSfxCount || ui_sfx_banks_[bank_idx].empty()) {
+        bank_idx = static_cast<size_t>(UiSfx::Button);
+    }
+    if (ui_sfx_banks_[bank_idx].empty()) {
+        for (size_t i = 0; i < kUiSfxCount; ++i) {
+            if (!ui_sfx_banks_[i].empty()) {
+                bank_idx = i;
+                break;
+            }
+        }
+        if (ui_sfx_banks_[bank_idx].empty()) return;
+    }
 
     SDL_LockAudioDevice(ui_audio_dev_);
     size_t chosen = 0;
     size_t max_pos = 0;
-    bool found_free = false;
     for (size_t i = 0; i < kMaxUiVoices; ++i) {
         if (!ui_voices_[i].active) {
             chosen = i;
-            found_free = true;
             break;
         }
         if (ui_voices_[i].pos >= max_pos) {
@@ -418,7 +483,7 @@ void InputAudioSystem::play_ui_sound(float volume) {
             chosen = i;
         }
     }
-    (void)found_free;
+    ui_voices_[chosen].bank_idx = bank_idx;
     ui_voices_[chosen].pos = 0;
     ui_voices_[chosen].gain = clamped;
     ui_voices_[chosen].active = true;

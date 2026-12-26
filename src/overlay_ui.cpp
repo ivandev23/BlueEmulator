@@ -868,17 +868,46 @@ void OverlayUI::update_animations(float dt, bool game_loaded) {
     }
 }
 
-void OverlayUI::trigger_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg, float gain) {
+void OverlayUI::trigger_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
+                                 float gain, UiSfx kind) {
     const double now = ImGui::GetTime();
-    if (last_sfx_time_ >= 0.0 && (now - last_sfx_time_) < 0.035) {
+    if (kind == UiSfx::Button && last_sfx_time_ >= 0.0 && (now - last_sfx_time_) < 0.035) {
         return;
     }
     last_sfx_time_ = now;
-    input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume * gain);
+    explicit_sfx_played_ = true;
+    input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume * gain, kind);
+}
+
+void OverlayUI::suppress_last_item_auto_sfx() {
+    const unsigned int id = static_cast<unsigned int>(ImGui::GetItemID());
+    if (id != 0) {
+        suppressed_sfx_ids_.insert(id);
+    }
+}
+
+bool OverlayUI::checkbox_with_sfx(const char* label, bool* value,
+                                  InputAudioSystem& input_audio, const HostConfig& cfg) {
+    const bool changed = ImGui::Checkbox(label, value);
+    suppress_last_item_auto_sfx();
+    if (changed) {
+        trigger_ui_sound(input_audio, cfg, 1.0f, *value ? UiSfx::ToggleOn : UiSfx::ToggleOff);
+    }
+    return changed;
+}
+
+bool OverlayUI::button_with_sfx(const char* label, float w, float h, UiSfx kind,
+                                InputAudioSystem& input_audio, const HostConfig& cfg) {
+    const bool clicked = ImGui::Button(label, ImVec2(w, h));
+    suppress_last_item_auto_sfx();
+    if (clicked) {
+        trigger_ui_sound(input_audio, cfg, 1.0f, kind);
+    }
+    return clicked;
 }
 
 void OverlayUI::update_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg, bool ui_interactive) {
-    if (!ui_interactive || !GImGui) return;
+    if (!ui_interactive || !GImGui || explicit_sfx_played_) return;
 
     ImGuiContext& g = *GImGui;
     const bool is_window_drag = (g.ActiveId != 0 && g.ActiveIdWindow &&
@@ -889,9 +918,16 @@ void OverlayUI::update_ui_sound(InputAudioSystem& input_audio, const HostConfig&
     const bool clicked_item = ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                               g.HoveredId != 0 && !g.HoveredIdIsDisabled && !is_hovered_move;
 
-    if (activated_item || clicked_item) {
-        trigger_ui_sound(input_audio, cfg);
+    if (!activated_item && !clicked_item) return;
+
+    const ImGuiID target_id =
+        (g.ActiveId != 0 && !is_window_drag)
+            ? g.ActiveId
+            : (g.NavActivatePressedId != 0 ? g.NavActivatePressedId : g.HoveredId);
+    if (target_id != 0 && suppressed_sfx_ids_.count(static_cast<unsigned int>(target_id)) != 0) {
+        return;
     }
+    trigger_ui_sound(input_audio, cfg);
 }
 
 OverlayActions OverlayUI::render(LibretroHost& host,
@@ -902,6 +938,9 @@ OverlayActions OverlayUI::render(LibretroHost& host,
                                  double current_fps) {
     OverlayActions actions;
     if (!initialized_) return actions;
+
+    suppressed_sfx_ids_.clear();
+    explicit_sfx_played_ = false;
 
     const bool splash_blocking = splash_active_;
     const bool ui_interactive = (!host.is_game_loaded() || visible_) && !splash_blocking;
@@ -943,7 +982,7 @@ OverlayActions OverlayUI::render(LibretroHost& host,
     if (host.is_game_loaded() && visible_ && !had_modal_or_active_prev_ && !io.WantTextInput &&
         ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
         visible_ = false;
-        trigger_ui_sound(input_audio, cfg);
+        trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Back);
     }
     had_modal_or_active_prev_ =
         ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) || ImGui::IsAnyItemActive();
@@ -1093,12 +1132,14 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
                     pop_font();
                 }
                 ImGui::Spacing();
-                if (ImGui::Button("Guardar Estado (F5)", ImVec2(180.0f, 32.0f))) {
+                if (button_with_sfx("Guardar Estado (F5)", 180.0f, 32.0f, UiSfx::Confirm,
+                                    input_audio, cfg)) {
                     actions.request_save_state = true;
                 }
                 ImGui::SameLine();
                 if (!can_load) ImGui::BeginDisabled();
-                if (ImGui::Button("Cargar Estado (F8)", ImVec2(180.0f, 32.0f))) {
+                if (button_with_sfx("Cargar Estado (F8)", 180.0f, 32.0f, UiSfx::Confirm,
+                                    input_audio, cfg)) {
                     actions.request_load_state = true;
                     visible_ = false;
                 }
@@ -1114,12 +1155,14 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
                 ImGui::TextDisabled("Mando detectado: %s", input_audio.primary_controller_name().c_str());
                 pop_font();
                 ImGui::Spacing();
-                if (ImGui::Button("Volver a la Biblioteca (Cambiar Juego)", ImVec2(298.0f, 32.0f))) {
+                if (button_with_sfx("Volver a la Biblioteca (Cambiar Juego)", 298.0f, 32.0f,
+                                    UiSfx::Back, input_audio, cfg)) {
                     actions.request_unload_to_library = true;
                     visible_ = false;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Guardar Configuracion", ImVec2(190.0f, 32.0f))) {
+                if (button_with_sfx("Guardar Configuracion", 190.0f, 32.0f, UiSfx::Confirm,
+                                    input_audio, cfg)) {
                     actions.request_save_config = true;
                 }
                 ImGui::SameLine();
@@ -1143,7 +1186,7 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
 
             if (ImGui::BeginTabItem("Video y Core", nullptr, tab_flags(3))) {
                 overlay_tab_idx_ = 3;
-                render_video_core_tab(host, cfg, actions);
+                render_video_core_tab(host, input_audio, cfg, actions);
                 ImGui::EndTabItem();
             }
 
@@ -1159,7 +1202,10 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
     }
     ImGui::End();
     ImGui::PopStyleVar();
-    if (visible_ && !open) visible_ = false;
+    if (visible_ && !open) {
+        visible_ = false;
+        trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Back);
+    }
 }
 
 void OverlayUI::render_movelist_tab() {
@@ -1292,7 +1338,8 @@ void OverlayUI::render_controls_tab(const InputAudioSystem& input_audio) {
     }
 }
 
-void OverlayUI::render_video_core_tab(LibretroHost& host, HostConfig& cfg, OverlayActions& actions) {
+void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
+                                      HostConfig& cfg, OverlayActions& actions) {
     ImGui::Spacing();
     float audio_pct = cfg.audio_volume * 100.0f;
     if (ImGui::SliderFloat("Volumen Audio", &audio_pct, 0.0f, 100.0f, "%.0f%%")) {
@@ -1302,17 +1349,18 @@ void OverlayUI::render_video_core_tab(LibretroHost& host, HostConfig& cfg, Overl
     if (ImGui::SliderFloat("Volumen Sonido Botones", &ui_pct, 0.0f, 100.0f, "%.0f%%")) {
         cfg.ui_sound_volume = std::clamp(ui_pct / 100.0f, 0.0f, 1.0f);
     }
-    ImGui::Checkbox("Filtro Scanlines CRT", &cfg.crt_scanlines);
+    checkbox_with_sfx("Filtro Scanlines CRT", &cfg.crt_scanlines, input_audio, cfg);
     ImGui::SameLine();
-    ImGui::Checkbox("Estirar a ventana (ignorar 16:9)", &cfg.stretch_to_window);
+    checkbox_with_sfx("Estirar a ventana (ignorar 16:9)", &cfg.stretch_to_window, input_audio, cfg);
     ImGui::SameLine();
-    ImGui::Checkbox("Mostrar FPS", &cfg.show_fps);
-    if (ImGui::Checkbox("Usar explorador de archivos del sistema al agregar juegos",
-                        &cfg.use_system_file_dialog)) {
+    checkbox_with_sfx("Mostrar FPS", &cfg.show_fps, input_audio, cfg);
+    if (checkbox_with_sfx("Usar explorador de archivos del sistema al agregar juegos",
+                          &cfg.use_system_file_dialog, input_audio, cfg)) {
         actions.request_save_config = true;
     }
 
-    if (ImGui::Button("Guardar ajustes en host.cfg")) {
+    if (button_with_sfx("Guardar ajustes en host.cfg", 0.0f, 0.0f, UiSfx::Confirm,
+                        input_audio, cfg)) {
         actions.request_save_config = true;
     }
 
