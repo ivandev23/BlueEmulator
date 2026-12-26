@@ -9,6 +9,7 @@ language = "es"
 extensions = [
     "breathe",
     "myst_parser",
+    "sphinx_design",
     "sphinxcontrib.mermaid",
 ]
 
@@ -24,28 +25,36 @@ myst_enable_extensions = [
 myst_fence_as_directive = ["mermaid"]
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "doxygen", ".venv", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "doxygen", ".venv", "architecture.md", "Thumbs.db", ".DS_Store"]
 
 html_theme = "furo"
-html_title = "BlueEmulator Docs"
+html_title = "BlueEmulator"
 html_logo = "../assets/icon.png"
 html_favicon = "../assets/icon.ico"
 html_static_path = ["_static"]
 html_css_files = ["blue_theme.css"]
 
 html_theme_options = {
+    "sidebar_hide_name": False,
+    "navigation_with_keys": True,
     "light_css_variables": {
         "color-brand-primary": "#0A6C9D",
         "color-brand-content": "#0A6C9D",
+        "sd-color-primary": "#0A6C9D",
+        "sd-color-card-border-hover": "#0A6C9D",
     },
     "dark_css_variables": {
         "color-background-primary": "#111318",
-        "color-background-secondary": "#161A22",
+        "color-background-secondary": "#151921",
         "color-background-hover": "#1D2430",
-        "color-background-border": "#273242",
+        "color-background-border": "#263242",
         "color-brand-primary": "#BFEAFF",
         "color-brand-content": "#BFEAFF",
         "color-foreground-primary": "#EAF4FC",
         "color-foreground-secondary": "#A8BDCE",
+        "sd-color-primary": "#BFEAFF",
+        "sd-color-card-background": "#151A23",
+        "sd-color-card-border": "#263242",
+        "sd-color-card-border-hover": "#BFEAFF",
     },
 }

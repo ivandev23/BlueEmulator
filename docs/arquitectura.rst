@@ -4,7 +4,7 @@ Arquitectura Técnica
 Pipeline principal y aislamiento OpenGL
 ---------------------------------------
 
-El objetivo central de diseño de **BlueEmulator** es mantener desacoplado el núcleo ``ppsspp_libretro`` (`.so` en Linux / `.dll` en Windows) de la ventana, el lanzador y la presentación en pantalla:
+El objetivo central de diseño de **BlueEmulator** es mantener desacoplado el núcleo ``ppsspp_libretro`` (``.so`` en Linux / ``.dll`` en Windows) de la ventana, el lanzador y la presentación en pantalla.
 
 .. mermaid::
 
@@ -41,13 +41,26 @@ El objetivo central de diseño de **BlueEmulator** es mantener desacoplado el n�
 Ciclo de vida de cada fotograma
 -------------------------------
 
-1. **Eventos SDL2:** ``main.cpp`` drena eventos de teclado, ratón, arrastrar archivos (``SDL_DROPFILE``) y mandos (``SDL_CONTROLLERDEVICEADDED`` cambia automáticamente a **Modo Galería**).
+1. **Eventos SDL2:** ``main.cpp`` drena teclado, ratón, arrastrar archivos (``SDL_DROPFILE``) y mandos (``SDL_CONTROLLERDEVICEADDED`` cambia automáticamente al **Modo Galería**).
 2. **Emulación (`LibretroHost::run_frame`):** cuando hay juego cargado y el overlay está cerrado, ``InputAudioSystem::poll_input`` construye la máscara de 16 bits + sticks y llama a ``retro_run()``.
-3. **Renderizado en FBO (`GLRenderer`):** PPSSPP dibuja sobre el FBO intermedio (`GL_RGBA8` + `GL_DEPTH24_STENCIL8`). ``GLRenderer::render_to_screen`` restaura ``FBO 0``, desactiva *depth/stencil/cull/scissor* que el core haya modificado y vuelca el cuadro en ``16:9``.
-4. **Interfaz Dear ImGui (`OverlayUI::render`):** dibuja el lanzador, el splash inicial de 3 segundos o el menú superpuesto ``F1`` / ``Tab`` / ``Guía``.
-5. **Control temporal (`steady_clock`):** se espera hasta el siguiente instante exacto ``1 / target_fps`` en lugar de depender únicamente de VSync del monitor.
+3. **Renderizado en FBO (`GLRenderer`):** PPSSPP dibuja sobre el FBO intermedio (``GL_RGBA8`` + ``GL_DEPTH24_STENCIL8``). ``GLRenderer::render_to_screen`` restaura ``FBO 0``, limpia los estados OpenGL alterados por el core y vuelca el cuadro en ``16:9``.
+4. **Interfaz Dear ImGui (`OverlayUI::render`):** dibuja el splash de 3 segundos, el lanzador Lista/Galería o el menú superpuesto en partida.
+5. **Control temporal (`steady_clock`):** sincroniza al siguiente intervalo ``1 / target_fps`` independientemente del refresco del monitor.
 
-Documento de arquitectura original
-----------------------------------
+Decisiones técnicas clave
+-------------------------
 
-También se conserva la nota técnica original con los ADRs iniciales en ``docs/architecture.md``.
+.. grid:: 2
+   :gutter: 2
+
+   .. grid-item-card:: API Libretro desacoplada
+      Permite actualizar PPSSPP reemplazando el binario del core y ``system/PPSSPP/`` sin recompilar todo el emulador ni mezclar backends gráficos.
+
+   .. grid-item-card:: FBO intermedio + GL 3.3 Core
+      Aísla resolución interna, aspect ratio ``16:9`` y *shaders* del frontend respecto al estado OpenGL interno que altera PPSSPP cada fotograma.
+
+   .. grid-item-card:: Lectura ISO-9660 sin arranque
+      Extrae ``PARAM.SFO``, ``ICON0.PNG`` y ``PIC1.PNG`` directamente desde disco con ``libpng16`` para poblar la biblioteca en milisegundos.
+
+   .. grid-item-card:: Multiplataforma Linux + Windows
+      Un único núcleo de código C++17 con abstracción limpia en ``config.cpp``, ``libretro_host.cpp`` y selectores de archivos nativos en ``launcher_ui.cpp``.

@@ -1,24 +1,175 @@
 :root {
   --be-bg: #111318;
+  --be-surface: #151a23;
   --be-ice: #bfeaff;
+  --be-border: rgba(191, 234, 255, 0.20);
+}
+
+/* Fix giant sidebar logo (constrain 256x256 icon to a clean badge size) */
+.sidebar-brand {
+  padding: 0.9rem 1rem 0.6rem 1rem !important;
+  gap: 0.55rem;
+}
+
+.sidebar-logo-container {
+  margin: 0.15rem auto 0.45rem auto !important;
+}
+
+.sidebar-logo {
+  max-width: 64px !important;
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 10px;
+  border: 1px solid rgba(191, 234, 255, 0.28);
+  padding: 4px;
+  background: rgba(17, 19, 24, 0.85);
 }
 
 body[data-theme="dark"] .sidebar-brand-text {
   color: var(--be-ice);
+  font-size: 1.05rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Airy sidebar tree spacing */
+.sidebar-tree {
+  margin-top: 0.5rem !important;
+}
+
+.sidebar-tree .caption {
+  margin-top: 1.25rem !important;
+  margin-bottom: 0.35rem !important;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.sidebar-tree .reference {
+  padding: 0.42rem 0.9rem !important;
+  border-radius: 6px;
+}
+
+/* Main reading flow and breathing room */
+article[role="main"] {
+  line-height: 1.68;
+}
+
+article[role="main"] h1 {
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--be-border);
+}
+
+article[role="main"] h2 {
+  margin-top: 2.4rem !important;
+  margin-bottom: 0.9rem !important;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(191, 234, 255, 0.12);
+}
+
+article[role="main"] h3 {
+  margin-top: 1.65rem !important;
+  margin-bottom: 0.65rem !important;
+}
+
+article[role="main"] p,
+article[role="main"] ul,
+article[role="main"] ol {
+  margin-bottom: 1rem;
+}
+
+article[role="main"] li + li {
+  margin-top: 0.4rem;
+}
+
+/* Clean table spacing */
+div.table-wrapper,
+table.docutils {
+  margin: 1.35rem 0 1.75rem 0 !important;
+  width: 100%;
+}
+
+table.docutils th,
+table.docutils td {
+  padding: 0.65rem 0.9rem !important;
+  line-height: 1.5;
+  vertical-align: top;
 }
 
 body[data-theme="dark"] table.docutils th {
-  background-color: #19212c;
+  background-color: #19222e;
   color: var(--be-ice);
+  border-bottom: 1px solid rgba(191, 234, 255, 0.25);
 }
 
-.wy-table-responsive table td,
-.wy-table-responsive table th {
-  white-space: normal;
+/* Sphinx-design grid cards */
+.sd-card {
+  margin-bottom: 0.4rem;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.sd-card:hover {
+  transform: translateY(-2px);
+}
+
+.sd-card-body {
+  padding: 1.15rem 1.25rem !important;
+}
+
+.sd-card-title {
+  margin-bottom: 0.55rem !important;
+  font-size: 1.05rem !important;
+}
+
+/* Breathe C++ API blocks: convert cramped definition lists into clean separated cards */
+.breathe-sectiondef {
+  margin-top: 1.4rem;
+  margin-bottom: 1.8rem;
 }
 
 .breathe-sectiondef-title {
-  border-bottom: 1px solid rgba(191, 234, 255, 0.25);
-  padding-bottom: 0.25rem;
+  margin-top: 1.4rem !important;
+  margin-bottom: 0.9rem !important;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--be-border);
+  font-size: 0.92rem !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+dl.cpp {
+  margin: 1.1rem 0 1.45rem 0 !important;
+  padding: 0.9rem 1.1rem !important;
+  border-radius: 8px;
+  border: 1px solid var(--be-border);
+  background: rgba(21, 26, 35, 0.55);
+}
+
+dl.cpp > dt.sig {
+  padding: 0.45rem 0.65rem !important;
+  margin-bottom: 0.65rem !important;
+  border-radius: 6px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+dl.cpp > dd {
+  margin-left: 0.6rem !important;
+  padding-top: 0.2rem;
+}
+
+/* Nested member items inside classes/structs stay compact yet separated */
+dl.cpp dl.cpp {
+  margin: 0.85rem 0 !important;
+  padding: 0.65rem 0.9rem !important;
+  border: 1px solid rgba(191, 234, 255, 0.12);
+  background: rgba(17, 19, 24, 0.45);
+}
+
+/* Admonitions & Mermaid spacing */
+.admonition,
+div.mermaid,
+.mermaid {
+  margin: 1.4rem 0 1.7rem 0 !important;
 }
