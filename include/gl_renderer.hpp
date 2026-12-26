@@ -6,6 +6,13 @@
 #include <cstdint>
 #include <filesystem>
 
+/**
+ * @brief Renderizador OpenGL 3.3 Core que aísla la salida de PPSSPP en un FBO dedicado.
+ *
+ * Mantiene una textura de color (`GL_RGBA8`) y un renderbuffer `GL_DEPTH24_STENCIL8` de al menos
+ * `1920x1088`, restaurando el estado global de OpenGL antes de dibujar el *fullscreen quad*
+ * con preservación de relación `16:9` y filtro opcional de *scanlines* CRT.
+ */
 class GLRenderer {
 public:
     GLRenderer() = default;
@@ -14,35 +21,39 @@ public:
     GLRenderer(const GLRenderer&) = delete;
     GLRenderer& operator=(const GLRenderer&) = delete;
 
-    // Must be called after creating an active OpenGL 3.3 Core context.
+    /** @brief Carga símbolos OpenGL 3.3 Core, crea el FBO inicial y compila el shader de presentación. */
     bool init();
+    /** @brief Libera FBO, texturas, VAO/VBO y programa GLSL asociados. */
     void shutdown();
 
-    // Ensures the core FBO is at least `min_w x min_h`.
+    /** @brief Garantiza que el FBO intermedio mida al menos `max(min_w, 1920) x max(min_h, 1088)`. */
     bool ensure_fbo_size(unsigned min_w, unsigned min_h);
 
-    // Updates latest software-rendered frame when HW render is inactive.
+    /** @brief Sube al FBO un fotograma renderizado por software (`XRGB8888`, `RGB565` o `0RGB1555`). */
     void upload_software_frame(const void* data, unsigned width, unsigned height,
                                size_t pitch, int pixel_format);
 
-    // Notifies that the core rendered a new HW frame of size `width x height`.
+    /** @brief Registra las dimensiones reales entregadas por el renderizado hardware de PPSSPP. */
     void set_hw_frame_dimensions(unsigned width, unsigned height);
 
-    // Blits the latest core frame onto the default framebuffer (FBO 0).
+    /** @brief Vuelca la textura del FBO al framebuffer `0` respetando aspecto, origen GL y CRT scanlines. */
     void render_to_screen(int drawable_w, int drawable_h, float aspect_ratio,
                           bool bottom_left_origin, bool stretch_to_window,
                           bool crt_scanlines);
 
+    /** @brief Limpia el backbuffer `0` con el fondo oscuro `#111318` cuando no hay juego activo. */
     void clear_screen_only(int drawable_w, int drawable_h);
+    /** @brief Exporta el framebuffer final `0` a un archivo `.ppm` binario P6. */
     bool save_screen_ppm(const std::filesystem::path& path, int drawable_w, int drawable_h) const;
+    /** @brief Captura el último frame del juego desde el FBO y lo guarda reescalado en PNG para las ranuras. */
     bool save_game_frame_png(const std::filesystem::path& path, bool bottom_left_origin,
                              unsigned target_width = 320) const;
 
-    GLuint fbo_id() const { return fbo_; }
-    unsigned frame_width() const { return frame_w_; }
-    unsigned frame_height() const { return frame_h_; }
-    unsigned fbo_width() const { return fbo_w_; }
-    unsigned fbo_height() const { return fbo_h_; }
+    GLuint fbo_id() const { return fbo_; }               ///< Identificador OpenGL del FBO compartido con Libretro.
+    unsigned frame_width() const { return frame_w_; }    ///< Ancho útil del último fotograma del juego.
+    unsigned frame_height() const { return frame_h_; }   ///< Alto útil del último fotograma del juego.
+    unsigned fbo_width() const { return fbo_w_; }        ///< Ancho asignado al FBO completo.
+    unsigned fbo_height() const { return fbo_h_; }       ///< Alto asignado al FBO completo.
 
 private:
     bool load_gl_procs();

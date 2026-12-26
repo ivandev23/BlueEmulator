@@ -1,0 +1,24 @@
+:root {
+  --be-bg: #111318;
+  --be-ice: #bfeaff;
+}
+
+body[data-theme="dark"] .sidebar-brand-text {
+  color: var(--be-ice);
+  font-weight: 700;
+}
+
+body[data-theme="dark"] table.docutils th {
+  background-color: #19212c;
+  color: var(--be-ice);
+}
+
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+  white-space: normal;
+}
+
+.breathe-sectiondef-title {
+  border-bottom: 1px solid rgba(191, 234, 255, 0.25);
+  padding-bottom: 0.25rem;
+}

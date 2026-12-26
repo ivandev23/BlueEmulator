@@ -95,4 +95,7 @@ deb:
 win64:
 	./scripts/build_win64.sh
 
-.PHONY: all clean deb win64
+docs:
+	./scripts/build_docs.sh
+
+.PHONY: all clean deb win64 docs

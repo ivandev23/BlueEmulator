@@ -5,6 +5,10 @@ blue_emulator
 BlueEmulator.exe
 *.ppm
 BlueEmulator.desktop
+.tools/
+docs/_build/
+docs/doxygen/
+docs/.venv/
 
 # Downloaded runtime/third-party binaries & headers (keep dr_mp3.h tracked)
 cores/

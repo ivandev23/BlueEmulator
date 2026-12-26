@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 
+/**
+ * @brief Metadatos y carátulas extraídas de una imagen PSP (`ISO-9660`, `PARAM.SFO`, `ICON0`, `PIC1`).
+ */
 struct PspGameMetadata {
     std::filesystem::path path;
     std::string filename;
@@ -31,25 +34,29 @@ struct PspGameMetadata {
     int pic1_h = 0;
 };
 
-// Reads PSP ISO-9660 metadata (PARAM.SFO, ICON0.PNG, PIC1.PNG) without launching the core.
+/** @brief Lee `PARAM.SFO`, `ICON0.PNG` y `PIC1.PNG` directamente desde una `.iso` PSP sin arrancar el emulador. */
 PspGameMetadata inspect_psp_game(const std::filesystem::path& file_path);
 
-// Uploads icon/background PNG bytes into OpenGL RGBA textures (must run on GL thread).
+/** @brief Decodifica las carátulas en memoria mediante `libpng16` y las sube como texturas `GL_RGBA8`. */
 void upload_game_textures(PspGameMetadata& meta);
 
-// Frees OpenGL textures owned by PspGameMetadata.
+/** @brief Libera las texturas OpenGL asociadas a un único `PspGameMetadata`. */
 void release_game_textures(PspGameMetadata& meta);
+/** @brief Libera todas las texturas de biblioteca al refrescar carpetas o cerrar el lanzador. */
 void release_library_textures(std::vector<PspGameMetadata>& library);
 
-// PNG helpers backed by libpng16.
+/** @brief Lee un PNG en disco y devuelve los píxeles crudos RGBA junto a sus dimensiones. */
 bool load_png_file_to_rgba(const std::filesystem::path& path,
                            std::vector<uint8_t>& out_rgba, int& out_w, int& out_h);
+/** @brief Carga un PNG desde disco directamente a una textura OpenGL `GL_RGBA8`. */
 GLuint load_png_file_to_gl(const std::filesystem::path& path, int& out_w, int& out_h);
+/** @brief Escribe un búfer RGBA en disco como archivo PNG mediante `libpng16`. */
 bool save_rgba_to_png_file(const std::filesystem::path& path,
                            const uint8_t* rgba, int width, int height);
 
-// Scans given directories (non-recursive + depth 1) and optional active ISO for .iso/.cso/.pbp files.
+/** @brief Escanea directorios (profundidad máxima `1`) buscando archivos `.iso`, `.cso` y `.pbp`. */
 std::vector<PspGameMetadata> scan_psp_library(const std::vector<std::filesystem::path>& dirs,
                                               const std::filesystem::path& extra_iso);
 
+/** @brief Formatea un tamaño en bytes (`B`, `KB`, `MB`, `GB`). */
 std::string format_file_size(uint64_t bytes);

@@ -30,6 +30,7 @@ class GLRenderer;
 class InputAudioSystem;
 class LibretroHost;
 
+/** @brief Acciones diferidas emitidas por la interfaz ImGui hacia el bucle principal (`main.cpp`). */
 struct OverlayActions {
     bool request_quit = false;
     bool request_reset = false;
@@ -43,6 +44,13 @@ struct OverlayActions {
     std::string request_load_iso;
 };
 
+/**
+ * @brief Interfaz gráfica Dear ImGui de BlueEmulator: splash, lanzador Lista/Galería, guía y overlay.
+ *
+ * Coordina el modo Lista y el modo Galería (cuadrícula `180x260 px` con navegación completa por
+ * mando/teclado y vista de detalles con carátula de fondo), la pantalla de carga animada, el
+ * selector de archivos integrado/nativo y el menú superpuesto en partida.
+ */
 class OverlayUI {
 public:
     OverlayUI() = default;
@@ -51,12 +59,15 @@ public:
     OverlayUI(const OverlayUI&) = delete;
     OverlayUI& operator=(const OverlayUI&) = delete;
 
+    /** @brief Inicializa Dear ImGui, el tema `#111318`/`#BFEAFF` y las fuentes (Pixelify Sans, Roboto, Inconsolata). */
     bool init(SDL_Window* window, SDL_GLContext gl_ctx,
               const std::filesystem::path& app_font_dir = {},
               const std::filesystem::path& fallback_font_dir = {},
               const std::filesystem::path& icon_path = {});
+    /** @brief Libera texturas de biblioteca, ranuras, splash y el contexto Dear ImGui/OpenGL3. */
     void shutdown();
 
+    /** @brief Activa o desactiva el modo Galería y, opcionalmente, abre la ficha del juego seleccionado. */
     void set_gallery_mode(bool g, bool open_detail = false) {
         gallery_mode_ = g;
         if (g) {
@@ -69,18 +80,26 @@ public:
             gallery_focus_detail_ = false;
         }
     }
+    /** @brief Cambia al lanzador en modo Lista abriendo directamente la guía visual de Guilty Gear. */
     void open_guide_tab() {
         gallery_mode_ = false;
         launcher_tab_req_ = 3;
     }
+    /** @brief Carga el fondo de la app (`app_bg.png`) y las capas del splash animado de 3 segundos. */
     void init_splash(const std::filesystem::path& asset_dir);
+    /** @brief Sincroniza los mandos SDL2 activos con el backend de navegación de Dear ImGui. */
     void sync_controllers(const std::vector<SDL_GameController*>& controllers);
 
+    /** @brief Reenvía un evento `SDL_Event` a `ImGui_ImplSDL2_ProcessEvent`. */
     void process_event(const SDL_Event& ev);
+    /** @brief Muestra una notificación flotante temporal durante `seconds` segundos. */
     void show_toast(const std::string& msg, double seconds = 2.6);
 
+    /** @brief Reescanea carpetas configuradas, carga carátulas OpenGL y restaura la selección. */
     void refresh_library(const std::filesystem::path& app_root, const HostConfig& cfg);
+    /** @brief Selecciona en biblioteca el juego cuya ruta coincida con `iso_path`. */
     void select_game_by_path(const std::filesystem::path& iso_path);
+    /** @brief Fuerza recarga de miniaturas PNG de las ranuras al guardar o eliminar un estado. */
     void invalidate_slot_thumbnails();
 
     void toggle() { visible_ = !visible_; }
@@ -89,6 +108,7 @@ public:
     int active_slot() const { return state_slot_; }
     void set_active_slot(int slot) { state_slot_ = slot; }
 
+    /** @brief Dibuja un fotograma de UI (lanzador u overlay en partida) y devuelve acciones solicitadas. */
     OverlayActions render(LibretroHost& host,
                           const GLRenderer& renderer,
                           InputAudioSystem& input_audio,

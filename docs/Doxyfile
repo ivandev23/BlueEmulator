@@ -1,0 +1,24 @@
+PROJECT_NAME           = "BlueEmulator"
+PROJECT_NUMBER         = "1.0.0"
+PROJECT_BRIEF          = "Frontend nativo C++17 / SDL2 / OpenGL 3.3 Core para PPSSPP Libretro"
+OUTPUT_DIRECTORY       = doxygen
+INPUT                  = ../include
+FILE_PATTERNS          = *.hpp
+RECURSIVE              = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+JAVADOC_AUTOBRIEF      = YES
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = NO
+HIDE_UNDOC_MEMBERS     = NO
+SHOW_INCLUDE_FILES     = YES
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+PREDEFINED             = RETRO_CALLCONV= SDLCALL=
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_DOC_ERROR      = YES
