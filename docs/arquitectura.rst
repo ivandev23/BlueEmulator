@@ -64,3 +64,23 @@ Decisiones técnicas clave
 
    .. grid-item-card:: Multiplataforma Linux + Windows
       Un único núcleo de código C++17 con abstracción limpia en ``config.cpp``, ``libretro_host.cpp`` y selectores de archivos nativos en ``launcher_ui.cpp``.
+
+Vistas del flujo de ejecución
+-----------------------------
+
+.. grid:: 2
+   :gutter: 3
+
+   .. grid-item-card:: Pantalla de carga inicial (`3 s`)
+
+      .. figure:: images/splash_preview.png
+         :alt: Pantalla de carga animada de BlueEmulator
+
+         Splash compuesto con capas vectoriales exportadas de ``pantalla_de_carga.svg`` antes de dar paso al lanzador.
+
+   .. grid-item-card:: Menú superpuesto durante la partida (`F1` / `Tab`)
+
+      .. figure:: images/overlay_preview.png
+         :alt: Menú superpuesto Dear ImGui en partida
+
+         Overlay ``Dear ImGui`` sobre la ventana OpenGL sin detener la sesión del núcleo, con estados ``F5``/``F8`` y acceso directo a la biblioteca.

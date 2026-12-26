@@ -23,6 +23,26 @@ Juegos probados actualmente
       - **Savestate ``BEZ1`` Slot 1:** ``11.6 MB`` + miniatura PNG ``77 KB`` (frente a ``40 MB`` sin comprimir, ``~71%`` menos).
       - **Savestate ``BEZ1`` Slot 2:** ``4.2 MB`` + miniatura PNG ``22 KB`` (``~90%`` de ahorro).
 
+Capturas de perfilado y funciones por juego
+-------------------------------------------
+
+.. grid:: 2
+   :gutter: 3
+
+   .. grid-item-card:: Guía visual *Guilty Gear* (`ULUS10409`)
+
+      .. figure:: images/guide_preview.png
+         :alt: Guía de comandos de Guilty Gear en BlueEmulator
+
+         Movimientos especiales con notación direccional dibujada por código y distintivos ``[P] [K] [S] [HS] [D]``.
+
+   .. grid-item-card:: *Tekken 6* (`ULUS10466`) y compresión ``BEZ1``
+
+      .. figure:: images/gallery_detail_preview.png
+         :alt: Ranuras comprimidas BEZ1 de Tekken 6
+
+         Comparativa visual de ranuras comprimidas (``11.6 MB`` y ``4.2 MB``) con capturas ``16:9`` generadas al guardar.
+
 Plantilla para añadir nuevos juegos
 -----------------------------------
 

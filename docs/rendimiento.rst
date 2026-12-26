@@ -49,6 +49,11 @@ En monitores de ``120 Hz`` o ``144 Hz``, depender de VSync (``SDL_GL_SetSwapInte
 - **Vía hardware vs software:** en modo hardware (``hw=1``) no existe copia CPU→GPU por frame; solo se dibuja un *fullscreen quad* texturizado en ``render_to_screen``.
 - **Scanlines CRT:** se calculan analíticamente en el *fragment shader* del *quad* final, sin pases extra.
 
+.. figure:: images/gameplay_preview.png
+   :alt: Salida hardware OpenGL 3.3 Core escalada en BlueEmulator
+
+   Salida gráfica del núcleo PPSSPP renderizada vía ``RETRO_HW_CONTEXT_OPENGL_CORE`` dentro del FBO de ``GLRenderer``.
+
 3. Capacidades CPU / SIMD (`RETRO_PERF_INTERFACE`)
 --------------------------------------------------
 

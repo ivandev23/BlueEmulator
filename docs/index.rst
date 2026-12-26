@@ -75,6 +75,40 @@ Referencia API C++ (Doxygen + Breathe)
 
       ``HostConfig``, rutas portables / XDG / AppData y argumentos CLI.
 
+Capturas del Emulador
+---------------------
+
+.. grid:: 2
+   :gutter: 3
+
+   .. grid-item-card:: Modo Galería (`180×260 px`)
+
+      .. figure:: images/gallery_preview.png
+         :alt: Modo Galería navegable con mando
+
+         Cuadrícula de carátulas alineada arriba a la izquierda, con foco azul hielo y soporte de D-Pad/Stick.
+
+   .. grid-item-card:: Ficha con Carátula de Fondo
+
+      .. figure:: images/gallery_detail_preview.png
+         :alt: Ficha de juego en Galería con carátula de fondo
+
+         Al tocar una carátula se muestra su ``PIC1.PNG`` de fondo junto a las 5 ranuras de guardado ``16:9``.
+
+   .. grid-item-card:: Modo Lista y Biblioteca
+
+      .. figure:: images/launcher_preview.png
+         :alt: Lanzador en modo Lista
+
+         Barra lateral escaneando ISOs reales, *Hero Banner* panorámico, ficha técnica y ranuras ``BEZ1``.
+
+   .. grid-item-card:: Juego en Ventana Propia (OpenGL 3.3 Core)
+
+      .. figure:: images/gameplay_preview.png
+         :alt: Ejecución del emulador en ventana propia
+
+         Renderizado hardware escalado sobre el FBO ``1920×1088`` manteniendo relación ``16:9``.
+
 .. toctree::
    :hidden:
    :maxdepth: 1
