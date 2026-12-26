@@ -5,7 +5,11 @@
 #include <vector>
 
 struct HostConfig {
+#ifdef _WIN32
+    std::string core_path = "cores/ppsspp_libretro.dll";
+#else
     std::string core_path = "cores/ppsspp_libretro.so";
+#endif
     std::string system_dir = "system";
     std::string save_dir = "saves";
     std::string iso_path;

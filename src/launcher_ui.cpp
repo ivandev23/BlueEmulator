@@ -14,13 +14,23 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <fcntl.h>
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#  include <commdlg.h>
+#  include <objbase.h>
+#  include <shlobj.h>
+#else
+#  include <fcntl.h>
+#  include <signal.h>
+#  include <sys/types.h>
+#  include <sys/wait.h>
+#  include <unistd.h>
+#endif
 #include <iomanip>
-#include <signal.h>
 #include <sstream>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -112,7 +122,11 @@ std::string format_mtime(const fs::path& p) {
         ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
     std::time_t tt = std::chrono::system_clock::to_time_t(sctp);
     std::tm tm_val{};
+#ifdef _WIN32
+    localtime_s(&tm_val, &tt);
+#else
     localtime_r(&tt, &tm_val);
+#endif
     char buf[32];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm_val);
     return buf;
@@ -178,13 +192,30 @@ void draw_button_pulse_halo(ImDrawList* dl, ImVec2 b_min, ImVec2 b_max, float t)
                 IM_COL32(191, 234, 255, alpha), 0.0f, 0, 1.8f);
 }
 
+fs::path get_user_home_dir() {
+#ifdef _WIN32
+    if (const wchar_t* up = _wgetenv(L"USERPROFILE"); up && up[0] != L'\0') {
+        return fs::path(up);
+    }
+    const wchar_t* hd = _wgetenv(L"HOMEDRIVE");
+    const wchar_t* hp = _wgetenv(L"HOMEPATH");
+    if (hd && hp) return fs::path(std::wstring(hd) + hp);
+#else
+    if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        return fs::path(home);
+    }
+#endif
+    std::error_code ec;
+    return fs::current_path(ec);
+}
+
 fs::path resolve_browser_start(const HostConfig& cfg, const fs::path& app_root,
                                bool prefer_library_dir) {
     if (prefer_library_dir && !cfg.library_dirs.empty()) {
         return resolve_path(app_root, cfg.library_dirs[0]);
     }
-    const char* home = std::getenv("HOME");
-    if (home && home[0] != '\0') return fs::path(home);
+    fs::path home = get_user_home_dir();
+    if (!home.empty()) return home;
     return app_root;
 }
 
@@ -207,8 +238,7 @@ void OverlayUI::open_file_browser(BrowserMode mode, const fs::path& start_dir) {
     std::error_code ec;
     fs::path dir = start_dir;
     if (dir.empty() || !fs::exists(dir, ec) || !fs::is_directory(dir, ec)) {
-        const char* home = std::getenv("HOME");
-        dir = (home && home[0] != '\0') ? fs::path(home) : fs::current_path(ec);
+        dir = get_user_home_dir();
     }
     scan_browser_dir(dir);
 }
@@ -231,9 +261,97 @@ void OverlayUI::open_native_file_dialog(BrowserMode mode, const fs::path& start_
     std::error_code ec;
     fs::path dir = start_dir;
     if (dir.empty() || !fs::exists(dir, ec) || !fs::is_directory(dir, ec)) {
-        const char* home = std::getenv("HOME");
-        dir = (home && home[0] != '\0') ? fs::path(home) : fs::current_path(ec);
+        dir = get_user_home_dir();
     }
+
+#ifdef _WIN32
+    {
+        std::lock_guard<std::mutex> lk(native_dialog_mutex_);
+        native_dialog_ready_ = false;
+        native_dialog_failed_ = false;
+        native_dialog_paths_.clear();
+        native_dialog_mode_ = mode;
+    }
+
+    native_dialog_running_.store(true);
+    native_dialog_thread_ = std::thread([this, mode, dir]() {
+        std::vector<fs::path> chosen;
+        bool dialog_failed = false;
+
+        if (mode == BrowserMode::PickFolder) {
+            HRESULT hr_com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            IFileOpenDialog* dlg = nullptr;
+            HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL,
+                                          IID_IFileOpenDialog, reinterpret_cast<void**>(&dlg));
+            if (SUCCEEDED(hr) && dlg) {
+                DWORD opts = 0;
+                if (SUCCEEDED(dlg->GetOptions(&opts))) {
+                    dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+                }
+                dlg->SetTitle(L"Seleccionar carpeta de juegos PSP");
+                IShellItem* init_item = nullptr;
+                if (SUCCEEDED(SHCreateItemFromParsingName(dir.c_str(), nullptr,
+                                                          IID_IShellItem, reinterpret_cast<void**>(&init_item))) &&
+                    init_item) {
+                    dlg->SetFolder(init_item);
+                    init_item->Release();
+                }
+                if (SUCCEEDED(dlg->Show(nullptr))) {
+                    IShellItem* res = nullptr;
+                    if (SUCCEEDED(dlg->GetResult(&res)) && res) {
+                        PWSTR wpath = nullptr;
+                        if (SUCCEEDED(res->GetDisplayName(SIGDN_FILESYSPATH, &wpath)) && wpath) {
+                            chosen.emplace_back(wpath);
+                            CoTaskMemFree(wpath);
+                        }
+                        res->Release();
+                    }
+                }
+                dlg->Release();
+            } else {
+                dialog_failed = true;
+            }
+            if (SUCCEEDED(hr_com)) {
+                CoUninitialize();
+            }
+        } else {
+            std::vector<wchar_t> file_buf(32768, L'\0');
+            OPENFILENAMEW ofn{};
+            ofn.lStructSize = sizeof(ofn);
+            ofn.lpstrFile = file_buf.data();
+            ofn.nMaxFile = static_cast<DWORD>(file_buf.size());
+            ofn.lpstrFilter = L"Juegos PSP (*.iso;*.cso;*.pbp)\0*.iso;*.cso;*.pbp\0Todos los archivos (*.*)\0*.*\0";
+            ofn.nFilterIndex = 1;
+            std::wstring init_dir = dir.wstring();
+            ofn.lpstrInitialDir = init_dir.empty() ? nullptr : init_dir.c_str();
+            ofn.lpstrTitle = L"Agregar juegos PSP (.iso / .cso / .pbp)";
+            ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_EXPLORER |
+                        OFN_ALLOWMULTISELECT | OFN_NOCHANGEDIR;
+
+            if (GetOpenFileNameW(&ofn)) {
+                const wchar_t* p = file_buf.data();
+                std::wstring first = p;
+                p += first.size() + 1;
+                if (*p == L'\0') {
+                    chosen.emplace_back(first);
+                } else {
+                    fs::path base(first);
+                    while (*p != L'\0') {
+                        std::wstring fname = p;
+                        chosen.push_back(base / fname);
+                        p += fname.size() + 1;
+                    }
+                }
+            }
+        }
+
+        std::lock_guard<std::mutex> lk(native_dialog_mutex_);
+        native_dialog_paths_ = std::move(chosen);
+        native_dialog_failed_ = dialog_failed;
+        native_dialog_ready_ = true;
+        native_dialog_running_.store(false);
+    });
+#else
     std::string start_arg = dir.string();
     if (!start_arg.empty() && start_arg.back() != '/') {
         start_arg.push_back('/');
@@ -371,13 +489,16 @@ void OverlayUI::open_native_file_dialog(BrowserMode mode, const fs::path& start_
         native_dialog_ready_ = true;
         native_dialog_running_.store(false);
     });
+#endif
 }
 
 void OverlayUI::stop_native_file_dialog() {
+#ifndef _WIN32
     int pid = native_dialog_pid_.load();
     if (pid > 0) {
         kill(static_cast<pid_t>(pid), SIGTERM);
     }
+#endif
     if (native_dialog_thread_.joinable()) {
         native_dialog_thread_.join();
     }
@@ -396,7 +517,7 @@ void OverlayUI::add_paths_to_library(const fs::path* paths, size_t count,
         const auto& p = paths[idx];
         if (mode == BrowserMode::PickFolder) {
             if (!fs::exists(p, ec) || !fs::is_directory(p, ec)) continue;
-            std::string dir_str = p.string();
+            std::string dir_str = p.u8string();
             if (std::find(cfg.library_dirs.begin(), cfg.library_dirs.end(), dir_str) ==
                 cfg.library_dirs.end()) {
                 cfg.library_dirs.push_back(dir_str);
@@ -405,7 +526,7 @@ void OverlayUI::add_paths_to_library(const fs::path* paths, size_t count,
         } else {
             if (!fs::exists(p, ec) || !fs::is_regular_file(p, ec)) continue;
             if (first_iso.empty()) first_iso = p;
-            std::string dir_str = p.parent_path().string();
+            std::string dir_str = p.parent_path().u8string();
             if (!dir_str.empty() &&
                 std::find(cfg.library_dirs.begin(), cfg.library_dirs.end(), dir_str) ==
                     cfg.library_dirs.end()) {
@@ -417,7 +538,7 @@ void OverlayUI::add_paths_to_library(const fs::path* paths, size_t count,
 
     if (added_count == 0) return;
     if (!first_iso.empty()) {
-        cfg.iso_path = first_iso.string();
+        cfg.iso_path = first_iso.u8string();
     }
     save_host_config(cfg, app_root);
     refresh_library(app_root, cfg);
@@ -455,7 +576,11 @@ void OverlayUI::poll_native_file_dialog(HostConfig& cfg, const fs::path& app_roo
         native_dialog_thread_.join();
     }
     if (failed) {
+#ifdef _WIN32
+        show_toast("No se pudo abrir el explorador de Windows; usando explorador integrado.", 3.5);
+#else
         show_toast("No se encontro zenity/kdialog; usando explorador integrado.", 3.5);
+#endif
         open_file_browser(mode, app_root);
         return;
     }
@@ -473,7 +598,7 @@ void OverlayUI::scan_browser_dir(const fs::path& dir) {
 
     for (const auto& entry :
          fs::directory_iterator(browser_dir_, fs::directory_options::skip_permission_denied, ec)) {
-        std::string name = entry.path().filename().string();
+        std::string name = entry.path().filename().u8string();
         if (name.empty() || name[0] == '.') continue;
 
         bool is_dir = entry.is_directory(ec);
@@ -512,8 +637,8 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
 
     bool modal_open = (browser_mode_ != BrowserMode::None);
     if (ImGui::BeginPopupModal(modal_title, &modal_open, ImGuiWindowFlags_NoCollapse)) {
-        const char* home_env = std::getenv("HOME");
-        fs::path home_path = (home_env && home_env[0] != '\0') ? fs::path(home_env) : app_root;
+        fs::path home_path = get_user_home_dir();
+        if (home_path.empty()) home_path = app_root;
 
         if (ImGui::Button("Inicio")) scan_browser_dir(home_path);
         ImGui::SameLine();
@@ -532,7 +657,15 @@ void OverlayUI::render_file_browser_modal(HostConfig& cfg,
             if (ImGui::Button("Desktop")) scan_browser_dir(home_path / "Desktop");
             ImGui::SameLine();
         }
+#ifdef _WIN32
+        if (ImGui::Button("Disco C:")) scan_browser_dir("C:\\");
+        if (fs::exists("D:\\", ec)) {
+            ImGui::SameLine();
+            if (ImGui::Button("Disco D:")) scan_browser_dir("D:\\");
+        }
+#else
         if (ImGui::Button("Raiz /")) scan_browser_dir("/");
+#endif
         ImGui::SameLine();
         if (ImGui::Button("Subir")) {
             if (browser_dir_.has_parent_path()) scan_browser_dir(browser_dir_.parent_path());

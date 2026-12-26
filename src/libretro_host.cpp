@@ -7,7 +7,14 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <dlfcn.h>
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#else
+#  include <dlfcn.h>
+#endif
 #include <fstream>
 #include <sstream>
 #include <zlib.h>
@@ -63,12 +70,23 @@ void RETRO_CALLCONV perf_log(void) {}
 
 template <typename Fn>
 bool load_sym(void* handle, Fn& out, const char* name) {
+#ifdef _WIN32
+    FARPROC sym = GetProcAddress(static_cast<HMODULE>(handle), name);
+    out = reinterpret_cast<Fn>(reinterpret_cast<void*>(sym));
+    if (!out) {
+        std::fprintf(stderr, "[Libretro] Missing symbol %s (err=%lu)\n",
+                     name, static_cast<unsigned long>(GetLastError()));
+        return false;
+    }
+    return true;
+#else
     out = reinterpret_cast<Fn>(dlsym(handle, name));
     if (!out) {
         std::fprintf(stderr, "[Libretro] Missing symbol %s: %s\n", name, dlerror());
         return false;
     }
     return true;
+#endif
 }
 
 } // namespace
@@ -117,18 +135,28 @@ bool LibretroHost::load_core(const fs::path& core_path,
     fs::create_directories(system_dir, ec);
     fs::create_directories(save_dir, ec);
 
-    system_dir_str_ = fs::weakly_canonical(system_dir, ec).string();
-    if (system_dir_str_.empty()) system_dir_str_ = system_dir.string();
+    system_dir_str_ = fs::weakly_canonical(system_dir, ec).u8string();
+    if (system_dir_str_.empty()) system_dir_str_ = system_dir.u8string();
     save_dir_ = fs::weakly_canonical(save_dir, ec);
     if (save_dir_.empty()) save_dir_ = save_dir;
-    save_dir_str_ = save_dir_.string();
+    save_dir_str_ = save_dir_.u8string();
     assets_dir_str_ = system_dir_str_;
 
+#ifdef _WIN32
+    dl_handle_ = reinterpret_cast<void*>(LoadLibraryW(core_path.c_str()));
+    if (!dl_handle_) {
+        append_log(RETRO_LOG_ERROR,
+                   "LoadLibrary failed (err=" + std::to_string(GetLastError()) + "): " +
+                       core_path.u8string());
+        return false;
+    }
+#else
     dl_handle_ = dlopen(core_path.c_str(), RTLD_LAZY);
     if (!dl_handle_) {
         append_log(RETRO_LOG_ERROR, std::string("dlopen failed: ") + (dlerror() ? dlerror() : "unknown"));
         return false;
     }
+#endif
 
     bool ok = true;
     ok &= load_sym(dl_handle_, fn_retro_init, "retro_init");
@@ -188,7 +216,7 @@ bool LibretroHost::load_game(const fs::path& iso_path) {
     if (iso_path_.empty()) iso_path_ = iso_path;
 
     retro_game_info game{};
-    std::string path_str = iso_path_.string();
+    std::string path_str = iso_path_.u8string();
     game.path = path_str.c_str();
     game.data = nullptr;
     game.size = 0;
@@ -249,7 +277,11 @@ void LibretroHost::shutdown() {
     }
     core_loaded_ = false;
     if (dl_handle_) {
+#ifdef _WIN32
+        FreeLibrary(static_cast<HMODULE>(dl_handle_));
+#else
         dlclose(dl_handle_);
+#endif
         dl_handle_ = nullptr;
     }
     if (g_host == this) {

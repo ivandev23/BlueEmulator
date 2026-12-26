@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -46,6 +47,16 @@ fs::path find_ui_sound_file(const fs::path& sound_dir) {
 bool decode_sound_to_stereo_s16(const fs::path& path, int target_rate,
                                 std::vector<int16_t>& out_stereo) {
     out_stereo.clear();
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in.is_open()) return false;
+    std::streamsize sz = in.tellg();
+    if (sz <= 0) return false;
+    in.seekg(0, std::ios::beg);
+    std::vector<uint8_t> file_bytes(static_cast<size_t>(sz));
+    if (!in.read(reinterpret_cast<char*>(file_bytes.data()), sz)) {
+        return false;
+    }
+
     std::string ext = lower_ext(path);
     std::vector<int16_t> raw_interleaved;
     int src_channels = 0;
@@ -54,8 +65,8 @@ bool decode_sound_to_stereo_s16(const fs::path& path, int target_rate,
     if (ext == ".mp3") {
         drmp3_config cfg{};
         drmp3_uint64 frame_count = 0;
-        drmp3_int16* pcm = drmp3_open_file_and_read_pcm_frames_s16(
-            path.string().c_str(), &cfg, &frame_count, nullptr);
+        drmp3_int16* pcm = drmp3_open_memory_and_read_pcm_frames_s16(
+            file_bytes.data(), file_bytes.size(), &cfg, &frame_count, nullptr);
         if (!pcm || frame_count == 0 || cfg.channels == 0 || cfg.sampleRate == 0) {
             if (pcm) drmp3_free(pcm, nullptr);
             return false;
@@ -68,7 +79,8 @@ bool decode_sound_to_stereo_s16(const fs::path& path, int target_rate,
         SDL_AudioSpec wav_spec{};
         Uint8* wav_buf = nullptr;
         Uint32 wav_len = 0;
-        if (!SDL_LoadWAV(path.string().c_str(), &wav_spec, &wav_buf, &wav_len)) {
+        SDL_RWops* rw = SDL_RWFromConstMem(file_bytes.data(), static_cast<int>(file_bytes.size()));
+        if (!rw || !SDL_LoadWAV_RW(rw, 1, &wav_spec, &wav_buf, &wav_len)) {
             return false;
         }
         SDL_AudioCVT cvt{};

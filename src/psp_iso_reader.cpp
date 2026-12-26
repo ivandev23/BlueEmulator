@@ -354,7 +354,11 @@ bool save_rgba_to_png_file(const fs::path& path, const uint8_t* rgba, int width,
         fs::create_directories(path.parent_path(), ec);
     }
 
+#ifdef _WIN32
+    FILE* fp = _wfopen(path.c_str(), L"wb");
+#else
     FILE* fp = std::fopen(path.c_str(), "wb");
+#endif
     if (!fp) return false;
 
     png_structp png_ptr = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
@@ -402,7 +406,10 @@ std::vector<PspGameMetadata> scan_psp_library(const std::vector<fs::path>& dirs,
         std::string ext = to_lower_str(p.extension().string());
         if (!is_psp_game_ext(ext)) return;
         fs::path canon = fs::weakly_canonical(p, ec);
-        std::string key = (ec || canon.empty()) ? p.string() : canon.string();
+        std::string key = (ec || canon.empty()) ? p.u8string() : canon.u8string();
+#ifdef _WIN32
+        key = to_lower_str(std::move(key));
+#endif
         if (!seen.insert(key).second) return;
         results.push_back(inspect_psp_game(p));
     };

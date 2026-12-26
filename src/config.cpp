@@ -6,7 +6,15 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
-#include <unistd.h>
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#  include <io.h>
+#else
+#  include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -44,43 +52,104 @@ std::vector<std::string> split_semicolon_list(const std::string& raw) {
     return out;
 }
 
+fs::path path_from_utf8(const std::string& utf8) {
+#ifdef _WIN32
+    return fs::u8path(utf8);
+#else
+    return fs::path(utf8);
+#endif
+}
+
+std::string utf8_from_env(const char* name) {
+#ifdef _WIN32
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, name, -1, nullptr, 0);
+    if (wlen <= 1) return {};
+    std::wstring wname(static_cast<size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, name, -1, wname.data(), wlen);
+    const wchar_t* wval = _wgetenv(wname.c_str());
+    if (!wval || wval[0] == L'\0') return {};
+    int ulen = WideCharToMultiByte(CP_UTF8, 0, wval, -1, nullptr, 0, nullptr, nullptr);
+    if (ulen <= 1) return {};
+    std::string out(static_cast<size_t>(ulen - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wval, -1, out.data(), ulen, nullptr, nullptr);
+    return out;
+#else
+    const char* val = std::getenv(name);
+    return (val && val[0] != '\0') ? std::string(val) : std::string{};
+#endif
+}
+
 } // namespace
 
 fs::path resolve_app_root(const char* argv0) {
     std::error_code ec;
+#ifdef _WIN32
+    wchar_t exe_buf[32768];
+    DWORD len = GetModuleFileNameW(nullptr, exe_buf, static_cast<DWORD>(std::size(exe_buf)));
+    if (len > 0 && len < std::size(exe_buf)) {
+        fs::path dir = fs::path(exe_buf).parent_path();
+        if (fs::exists(dir / "cores", ec) || fs::exists(dir / "assets", ec)) return dir;
+        if (fs::exists(dir.parent_path() / "cores", ec)) return dir.parent_path();
+    }
+#else
     fs::path self_exe = fs::read_symlink("/proc/self/exe", ec);
     if (!ec && !self_exe.empty()) {
         fs::path dir = self_exe.parent_path();
         if (fs::exists(dir / "cores", ec)) return dir;
         if (fs::exists(dir.parent_path() / "cores", ec)) return dir.parent_path();
     }
+#endif
     fs::path cwd = fs::current_path(ec);
     if (!ec && fs::exists(cwd / "cores", ec)) {
         return cwd;
     }
     if (argv0 && argv0[0] != '\0') {
-        fs::path exe = fs::weakly_canonical(fs::path(argv0), ec);
+        fs::path exe = fs::weakly_canonical(path_from_utf8(argv0), ec);
         if (!ec) {
             fs::path dir = exe.parent_path();
             if (fs::exists(dir / "cores", ec)) return dir;
             if (fs::exists(dir.parent_path() / "cores", ec)) return dir.parent_path();
         }
     }
+#ifndef _WIN32
     if (fs::exists("/opt/blueemulator/cores", ec)) {
         return "/opt/blueemulator";
     }
+#endif
     return cwd;
 }
 
 static bool is_system_install_dir(const fs::path& app_root) {
+#ifdef _WIN32
+    std::string s = app_root.u8string();
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (s.find("program files") != std::string::npos ||
+        s.find("\\windows\\") != std::string::npos) {
+        return true;
+    }
+    return _waccess(app_root.c_str(), 2) != 0;
+#else
     std::string s = app_root.string();
     if (s.rfind("/opt/", 0) == 0 || s == "/opt" || s.rfind("/usr/", 0) == 0 || s == "/usr") {
         return true;
     }
     return access(app_root.c_str(), W_OK) != 0;
+#endif
 }
 
 static fs::path resolve_xdg_subdir(const char* env_var, const char* home_fallback_rel) {
+#ifdef _WIN32
+    std::string base = utf8_from_env(env_var);
+    if (!base.empty()) {
+        return path_from_utf8(base) / "BlueEmulator";
+    }
+    std::string up = utf8_from_env("USERPROFILE");
+    if (!up.empty()) {
+        return path_from_utf8(up) / "AppData" / "Local" / "BlueEmulator";
+    }
+    return fs::current_path();
+#else
     const char* xdg = std::getenv(env_var);
     if (xdg && xdg[0] != '\0') {
         return fs::path(xdg) / "BlueEmulator";
@@ -90,25 +159,34 @@ static fs::path resolve_xdg_subdir(const char* env_var, const char* home_fallbac
         return fs::path(home) / home_fallback_rel / "BlueEmulator";
     }
     return fs::current_path();
+#endif
 }
 
 fs::path resolve_user_data_root(const fs::path& app_root) {
     if (!is_system_install_dir(app_root)) {
         return app_root;
     }
+#ifdef _WIN32
+    return resolve_xdg_subdir("LOCALAPPDATA", "AppData/Local");
+#else
     return resolve_xdg_subdir("XDG_DATA_HOME", ".local/share");
+#endif
 }
 
 fs::path resolve_config_path(const fs::path& app_root) {
     if (!is_system_install_dir(app_root)) {
         return app_root / "config" / "host.cfg";
     }
+#ifdef _WIN32
+    return resolve_xdg_subdir("APPDATA", "AppData/Roaming") / "host.cfg";
+#else
     return resolve_xdg_subdir("XDG_CONFIG_HOME", ".config") / "host.cfg";
+#endif
 }
 
 fs::path resolve_path(const std::filesystem::path& app_root, const std::string& p) {
     if (p.empty()) return {};
-    fs::path candidate(p);
+    fs::path candidate = path_from_utf8(p);
     if (candidate.is_absolute()) return candidate;
     return app_root / candidate;
 }
@@ -122,13 +200,17 @@ void ensure_default_library_dirs(HostConfig& cfg, const fs::path& app_root) {
         cfg.library_dirs.push_back("games");
     }
 
-    const char* home_env = std::getenv("HOME");
-    if (home_env && home_env[0] != '\0') {
-        fs::path home(home_env);
+#ifdef _WIN32
+    std::string home_utf8 = utf8_from_env("USERPROFILE");
+#else
+    std::string home_utf8 = utf8_from_env("HOME");
+#endif
+    if (!home_utf8.empty()) {
+        fs::path home = path_from_utf8(home_utf8);
         for (const char* sub : {"Descargas", "Downloads", "Games", "Juegos", "ROMs"}) {
             fs::path candidate = home / sub;
             if (fs::exists(candidate, ec) && fs::is_directory(candidate, ec)) {
-                cfg.library_dirs.push_back(candidate.string());
+                cfg.library_dirs.push_back(candidate.u8string());
             }
         }
     }

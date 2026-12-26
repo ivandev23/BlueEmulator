@@ -400,23 +400,23 @@ bool OverlayUI::init(SDL_Window* window, SDL_GLContext gl_ctx,
     fs::path mono_path = fallback_font_dir / "Inconsolata-Regular.ttf";
 
     if (!app_font_dir.empty() && fs::exists(pixel_path, ec)) {
-        font_regular_ = io.Fonts->AddFontFromFileTTF(pixel_path.string().c_str(), 16.5f, &pixel_cfg);
-        font_bold_ = io.Fonts->AddFontFromFileTTF(pixel_path.string().c_str(), 18.0f, &pixel_cfg);
+        font_regular_ = io.Fonts->AddFontFromFileTTF(pixel_path.u8string().c_str(), 16.5f, &pixel_cfg);
+        font_bold_ = io.Fonts->AddFontFromFileTTF(pixel_path.u8string().c_str(), 18.0f, &pixel_cfg);
     }
     if (!fallback_font_dir.empty() && fs::exists(reg_fallback, ec)) {
-        font_small_ = io.Fonts->AddFontFromFileTTF(reg_fallback.string().c_str(), 14.5f);
+        font_small_ = io.Fonts->AddFontFromFileTTF(reg_fallback.u8string().c_str(), 14.5f);
         if (!font_regular_) {
-            font_regular_ = io.Fonts->AddFontFromFileTTF(reg_fallback.string().c_str(), 16.5f);
+            font_regular_ = io.Fonts->AddFontFromFileTTF(reg_fallback.u8string().c_str(), 16.5f);
         }
     }
     if (!fallback_font_dir.empty() && fs::exists(bold_fallback, ec)) {
-        font_title_ = io.Fonts->AddFontFromFileTTF(bold_fallback.string().c_str(), 18.0f);
+        font_title_ = io.Fonts->AddFontFromFileTTF(bold_fallback.u8string().c_str(), 18.0f);
         if (!font_bold_) {
             font_bold_ = font_title_;
         }
     }
     if (!fallback_font_dir.empty() && fs::exists(mono_path, ec)) {
-        font_mono_ = io.Fonts->AddFontFromFileTTF(mono_path.string().c_str(), 14.5f);
+        font_mono_ = io.Fonts->AddFontFromFileTTF(mono_path.u8string().c_str(), 14.5f);
     }
 
     if (!font_regular_) font_regular_ = io.Fonts->AddFontDefault();

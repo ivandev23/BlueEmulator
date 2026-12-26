@@ -77,11 +77,15 @@ void set_window_icon_safe(SDL_Window* window, const fs::path& icon_path) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // Enable UTF-8 CTYPE for X11/Wayland window titles while keeping C numeric formatting for shaders/configs.
+    // Enable UTF-8 CTYPE for window titles while keeping C numeric formatting for shaders/configs.
     std::setlocale(LC_CTYPE, "");
     std::setlocale(LC_NUMERIC, "C");
+#ifdef _WIN32
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#else
     setenv("SDL_VIDEO_X11_WMCLASS", "BlueEmulator", 1);
     setenv("SDL_VIDEO_WAYLAND_WMCLASS", "BlueEmulator", 1);
+#endif
     SDL_SetHint(SDL_HINT_APP_NAME, "BlueEmulator");
 
     fs::path app_root = resolve_app_root(argc > 0 ? argv[0] : nullptr);

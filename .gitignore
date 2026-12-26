@@ -1,7 +1,8 @@
-# Build & package artifacts (upload .deb packages via GitHub Releases)
+# Build & package artifacts (upload .deb / .exe packages via GitHub Releases)
 build/
 dist/
 blue_emulator
+BlueEmulator.exe
 *.ppm
 BlueEmulator.desktop
 
