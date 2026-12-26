@@ -2,6 +2,8 @@
 
 Cliente de escritorio dedicado en **C++17** que embebe el núcleo **PPSSPP (`ppsspp_libretro`)** dentro de una ventana propia con **SDL2 + OpenGL 3.3 Core** y una interfaz gráfica detallada en **Dear ImGui**, pensado para gestionar tu biblioteca PSP y ejecutar *Guilty Gear XX Accent Core Plus* con una experiencia de cliente propio.
 
+**[Documentación oficial (GitHub Pages)](https://ivandev23.github.io/BlueEmulator/)** | **[Descargas (Releases)](https://github.com/ivandev23/BlueEmulator/releases)**
+
 ---
 
 ## Características principales
@@ -144,4 +146,4 @@ Al iniciarse abrirá la **Biblioteca gráfica**, donde verás tu juego con su ca
 
 ---
 
-Para detalles técnicos de diseño, lectura de metadatos PSP y hoja de ruta hacia **WebAssembly**, consulta [docs/architecture.md](docs/architecture.md).
+Para ver la documentación completa (arquitectura, API C++/Doxygen, rendimiento y perfiles por juego), visita **[https://ivandev23.github.io/BlueEmulator/](https://ivandev23.github.io/BlueEmulator/)** o consulta [docs/architecture.md](docs/architecture.md).

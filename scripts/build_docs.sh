@@ -29,5 +29,6 @@ echo "[1/2] Generando XML de Doxygen..."
 
 echo "[2/2] Generando HTML con Sphinx + Breathe..."
 "$SPHINX_BIN" -W -b html "$DOCS_DIR" "$DOCS_DIR/_build/html"
+touch "$DOCS_DIR/_build/html/.nojekyll"
 
 echo "Documentacion lista en: $DOCS_DIR/_build/html/index.html"
