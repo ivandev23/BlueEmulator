@@ -1,0 +1,22 @@
+# Build & package artifacts (upload .deb packages via GitHub Releases)
+build/
+dist/
+blue_emulator
+*.ppm
+BlueEmulator.desktop
+
+# Downloaded runtime/third-party binaries & headers (keep dr_mp3.h tracked)
+cores/
+system/
+third_party/*
+!third_party/audio/
+
+# User local state, saves, screenshots, and local ISO config
+saves/
+screenshots/
+config/host.cfg
+
+# Never commit copyrighted game images
+*.iso
+*.cso
+*.pbp
