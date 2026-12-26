@@ -18,9 +18,75 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void toggle_fullscreen(SDL_Window* window, bool& fullscreen_flag) {
-    fullscreen_flag = !fullscreen_flag;
-    SDL_SetWindowFullscreen(window, fullscreen_flag ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+void sync_swap_interval(SDL_Window* window) {
+#ifdef _WIN32
+    // Sync to vblank on Windows so DWM/WGL does not flicker or tear in borderless fullscreen.
+    SDL_DisplayMode desktop_mode{};
+    const int win_display = window ? SDL_GetWindowDisplayIndex(window) : -1;
+    if (win_display >= 0 && SDL_GetDesktopDisplayMode(win_display, &desktop_mode) == 0 &&
+        desktop_mode.refresh_rate > 0 && desktop_mode.refresh_rate < 55) {
+        SDL_GL_SetSwapInterval(0);
+    } else if (SDL_GL_SetSwapInterval(1) != 0) {
+        SDL_GL_SetSwapInterval(0);
+    }
+#else
+    (void)window;
+    SDL_GL_SetSwapInterval(0); // Pacing handled cleanly with steady_clock for 120/144Hz monitors.
+#endif
+}
+
+void toggle_fullscreen(SDL_Window* window, HostConfig& cfg) {
+    if (!window) return;
+    static auto last_toggle = std::chrono::steady_clock::time_point::min();
+    const auto now = std::chrono::steady_clock::now();
+    if (last_toggle != std::chrono::steady_clock::time_point::min() &&
+        (now - last_toggle) < std::chrono::milliseconds(250)) {
+        return;
+    }
+    last_toggle = now;
+
+    const Uint32 fs_mask = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP;
+    const bool is_currently_fs = (SDL_GetWindowFlags(window) & fs_mask) != 0;
+    const bool target_fs = !is_currently_fs;
+
+    if (target_fs) {
+        int cur_w = 0, cur_h = 0;
+        SDL_GetWindowSize(window, &cur_w, &cur_h);
+        if (cur_w >= 480 && cur_h >= 272) {
+            cfg.window_width = cur_w;
+            cfg.window_height = cur_h;
+        }
+#ifdef _WIN32
+        // Prevent DWM/Win32 non-client resize style thrashing while entering desktop fullscreen.
+        SDL_SetWindowResizable(window, SDL_FALSE);
+#endif
+        if (SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
+            std::fprintf(stderr, "[SDL] SDL_SetWindowFullscreen(enable) failed: %s\n", SDL_GetError());
+#ifdef _WIN32
+            SDL_SetWindowResizable(window, SDL_TRUE);
+#endif
+        }
+    } else {
+        if (SDL_SetWindowFullscreen(window, 0) != 0) {
+            std::fprintf(stderr, "[SDL] SDL_SetWindowFullscreen(disable) failed: %s\n", SDL_GetError());
+        } else {
+#ifdef _WIN32
+            SDL_SetWindowResizable(window, SDL_TRUE);
+            SDL_DisplayMode desktop_mode{};
+            const int win_display = SDL_GetWindowDisplayIndex(window);
+            int cur_w = 0, cur_h = 0;
+            SDL_GetWindowSize(window, &cur_w, &cur_h);
+            if (win_display >= 0 && SDL_GetDesktopDisplayMode(win_display, &desktop_mode) == 0 &&
+                cur_w >= desktop_mode.w && cur_h >= desktop_mode.h) {
+                SDL_SetWindowSize(window, std::max(480, cfg.window_width), std::max(272, cfg.window_height));
+                SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            }
+#endif
+        }
+    }
+
+    cfg.fullscreen = (SDL_GetWindowFlags(window) & fs_mask) != 0;
+    sync_swap_interval(window);
 }
 
 // Keep X11 _NET_WM_ICON comfortably within Xlib/XWayland property size limits (<= 128x128).
@@ -86,6 +152,7 @@ int main(int argc, char** argv) {
     setenv("SDL_VIDEO_X11_WMCLASS", "BlueEmulator", 1);
     setenv("SDL_VIDEO_WAYLAND_WMCLASS", "BlueEmulator", 1);
 #endif
+    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     SDL_SetHint(SDL_HINT_APP_NAME, "BlueEmulator");
 
     fs::path app_root = resolve_app_root(argc > 0 ? argv[0] : nullptr);
@@ -111,9 +178,14 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
-    Uint32 win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    Uint32 win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
     if (cfg.fullscreen) {
         win_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#ifndef _WIN32
+        win_flags |= SDL_WINDOW_RESIZABLE;
+#endif
+    } else {
+        win_flags |= SDL_WINDOW_RESIZABLE;
     }
 
     SDL_Window* window = SDL_CreateWindow(
@@ -137,7 +209,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_GL_MakeCurrent(window, gl_ctx);
-    SDL_GL_SetSwapInterval(0); // Pacing handled cleanly with steady_clock for 120/144Hz monitors.
+    sync_swap_interval(window);
 
     GLRenderer renderer;
     if (!renderer.init()) {
@@ -241,7 +313,20 @@ int main(int argc, char** argv) {
 
     while (running && !host.should_quit()) {
         SDL_Event ev;
+        bool handled_fs_hotkey = false;
         while (SDL_PollEvent(&ev)) {
+            const bool is_fs_hotkey_down =
+                (ev.type == SDL_KEYDOWN) &&
+                (ev.key.keysym.sym == SDLK_F11 ||
+                 ((ev.key.keysym.sym == SDLK_RETURN || ev.key.keysym.sym == SDLK_KP_ENTER) &&
+                  (ev.key.keysym.mod & KMOD_ALT)));
+            if (is_fs_hotkey_down) {
+                if (!ev.key.repeat && !handled_fs_hotkey) {
+                    toggle_fullscreen(window, cfg);
+                    handled_fs_hotkey = true;
+                }
+                continue; // Keep Alt+Enter / F11 from also triggering focused ImGui buttons.
+            }
             overlay.process_event(ev);
             const int prev_controllers = input_audio.connected_controllers();
             input_audio.handle_controller_event(ev);
@@ -273,14 +358,11 @@ int main(int argc, char** argv) {
                 }
             } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                 SDL_Keycode sym = ev.key.keysym.sym;
-                Uint16 mod = ev.key.keysym.mod;
                 if (sym == SDLK_F1 || sym == SDLK_TAB) {
                     if (host.is_game_loaded()) {
                         overlay.toggle();
                         if (overlay.is_visible()) input_audio.clear_audio();
                     }
-                } else if (sym == SDLK_F11 || (sym == SDLK_RETURN && (mod & KMOD_ALT))) {
-                    toggle_fullscreen(window, cfg.fullscreen);
                 } else if (sym == SDLK_F5 && host.is_game_loaded()) {
                     if (save_slot_with_thumb(overlay.active_slot())) {
                         overlay.show_toast("Estado guardado (Slot " + std::to_string(overlay.active_slot()) + ")");
@@ -358,7 +440,7 @@ int main(int argc, char** argv) {
         OverlayActions actions = overlay.render(host, renderer, input_audio, cfg, app_root, current_fps);
         if (actions.request_quit) running = false;
         if (actions.request_reset) host.reset_game();
-        if (actions.request_toggle_fullscreen) toggle_fullscreen(window, cfg.fullscreen);
+        if (actions.request_toggle_fullscreen) toggle_fullscreen(window, cfg);
         if (actions.request_save_state) {
             if (save_slot_with_thumb(overlay.active_slot())) {
                 overlay.show_toast("Estado guardado (Slot " + std::to_string(overlay.active_slot()) + ")");
@@ -438,9 +520,12 @@ int main(int argc, char** argv) {
             std::chrono::duration<double>(1.0 / target_fps));
         next_frame_time += frame_dur;
         auto after_swap = std::chrono::steady_clock::now();
+        auto max_lag = std::max(frame_dur * 2,
+                                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                    std::chrono::milliseconds(40)));
         if (next_frame_time > after_swap) {
             std::this_thread::sleep_until(next_frame_time);
-        } else if (after_swap - next_frame_time > std::chrono::milliseconds(100)) {
+        } else if (after_swap - next_frame_time > max_lag) {
             next_frame_time = after_swap;
         }
     }

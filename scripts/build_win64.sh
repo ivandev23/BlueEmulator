@@ -11,8 +11,20 @@ OUT_SETUP="$OUT_DIR/${PKG_NAME}-${PKG_VERSION}-win64-setup.exe"
 
 cd "$ROOT_DIR"
 
-# Download Windows core, PPSSPP system assets, libretro.h, and Dear ImGui if missing
+# Download Windows core, native SDL2 MinGW SDK, PPSSPP system assets, libretro.h, and Dear ImGui if missing
+SDL2_MINGW_VERSION="2.32.10"
+SDL2_MINGW_URL="https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_MINGW_VERSION}/SDL2-devel-${SDL2_MINGW_VERSION}-mingw.tar.gz"
+SDL2_MINGW_PREFIX="$ROOT_DIR/third_party/sdl2-mingw/x86_64-w64-mingw32"
+
 mkdir -p cores system third_party/libretro third_party/tmp
+if [ ! -f "$SDL2_MINGW_PREFIX/bin/SDL2.dll" ]; then
+  echo "[0/4] Descargando SDL2 MinGW nativo ${SDL2_MINGW_VERSION} (sin sdl2-compat/SDL3)..."
+  rm -rf "$ROOT_DIR/third_party/sdl2-mingw"
+  mkdir -p "$ROOT_DIR/third_party/sdl2-mingw"
+  curl -fsSL "$SDL2_MINGW_URL" -o third_party/tmp/SDL2-devel-mingw.tar.gz
+  tar -xzf third_party/tmp/SDL2-devel-mingw.tar.gz --strip-components=1 -C "$ROOT_DIR/third_party/sdl2-mingw"
+fi
+
 if [ ! -f "cores/ppsspp_libretro.dll" ]; then
   echo "[1/4] Descargando ppsspp_libretro.dll (Windows x64)..."
   curl -fsSL "https://buildbot.libretro.com/nightly/windows/x86_64/latest/ppsspp_libretro.dll.zip" \
@@ -39,6 +51,7 @@ if [ ! -d "third_party/imgui" ]; then
 fi
 rm -rf third_party/tmp
 
+rm -rf build/win64
 make TARGET=win64 -j"$(nproc 2>/dev/null || echo 4)"
 
 rm -rf "$STAGE_DIR"
@@ -49,6 +62,7 @@ if command -v strip >/dev/null 2>&1; then
   strip --strip-unneeded "$STAGE_DIR/BlueEmulator.exe" || true
 fi
 
+cp -f "$SDL2_MINGW_PREFIX/bin/SDL2.dll" "$STAGE_DIR/SDL2.dll"
 cp -f "$ROOT_DIR/cores/ppsspp_libretro.dll" "$STAGE_DIR/cores/ppsspp_libretro.dll"
 cp -a "$ROOT_DIR/system/PPSSPP" "$STAGE_DIR/system/"
 cp -a "$ROOT_DIR/assets/." "$STAGE_DIR/assets/"
@@ -73,6 +87,11 @@ if command -v ldd >/dev/null 2>&1; then
   for d in "$STAGE_DIR"/*.dll; do
     [ -f "$d" ] && collect_dlls "$d"
   done
+fi
+
+if [ -f "$STAGE_DIR/SDL3.dll" ]; then
+  echo "ERROR: SDL3.dll detectado en staging; se requiere SDL2 nativo sin sdl2-compat." >&2
+  exit 1
 fi
 
 echo "--- Contenido empaquetado ---"

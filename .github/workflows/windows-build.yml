@@ -32,13 +32,13 @@ jobs:
           install: >-
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-libpng
             mingw-w64-x86_64-zlib
             mingw-w64-x86_64-nsis
             make
             git
             curl
+            tar
             unzip
             zip
 
@@ -47,6 +47,10 @@ jobs:
           bash scripts/build_win64.sh
           ls -lh dist/
           objdump -p BlueEmulator.exe | grep "DLL Name"
+          if objdump -p BlueEmulator.exe | grep -qi "SDL3\.dll"; then
+            echo "ERROR: BlueEmulator.exe no debe depender de SDL3.dll" >&2
+            exit 1
+          fi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

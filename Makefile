@@ -5,8 +5,14 @@ ifeq ($(TARGET),win64)
   WINDRES ?= windres
   PKG_CONFIG ?= pkg-config
   CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -MMD -MP
-  SDL2_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2 2>/dev/null || echo "-Dmain=SDL_main")
-  SDL2_LIBS := $(shell $(PKG_CONFIG) --libs sdl2 2>/dev/null || echo "-lmingw32 -lSDL2main -lSDL2")
+  WIN_SDL2_DIR := third_party/sdl2-mingw/x86_64-w64-mingw32
+  ifneq ($(wildcard $(WIN_SDL2_DIR)/include/SDL2/SDL.h),)
+    SDL2_CFLAGS := -I$(WIN_SDL2_DIR)/include -I$(WIN_SDL2_DIR)/include/SDL2 -Dmain=SDL_main
+    SDL2_LIBS := -L$(WIN_SDL2_DIR)/lib -lmingw32 -lSDL2main -lSDL2
+  else
+    SDL2_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2 2>/dev/null || echo "-Dmain=SDL_main")
+    SDL2_LIBS := $(shell $(PKG_CONFIG) --libs sdl2 2>/dev/null || echo "-lmingw32 -lSDL2main -lSDL2")
+  endif
   PNG_CFLAGS := $(shell $(PKG_CONFIG) --cflags libpng16 2>/dev/null)
   PNG_LIBS := $(shell $(PKG_CONFIG) --libs libpng16 2>/dev/null || echo "-lpng16")
   INCLUDES := -Iinclude -Ithird_party/libretro -Ithird_party/imgui -Ithird_party/imgui/backends -Ithird_party/audio $(SDL2_CFLAGS) $(PNG_CFLAGS)
