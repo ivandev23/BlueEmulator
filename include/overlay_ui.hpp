@@ -198,7 +198,7 @@ private:
     void draw_rounded_image(GLuint tex, float w, float h, float rounding,
                             unsigned int border_col = 0) const;
     void update_animations(float dt, bool game_loaded);
-    void render_splash_screen();
+    void render_splash_screen(InputAudioSystem& input_audio, const HostConfig& cfg);
     void release_splash_textures();
     void trigger_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
                           float gain = 1.0f, UiSfx kind = static_cast<UiSfx>(0));
@@ -240,6 +240,7 @@ private:
     int splash_text_w_ = 0, splash_text_h_ = 0;
     bool splash_active_ = false;
     bool splash_clock_started_ = false;
+    bool splash_boot_sfx_played_ = false;
     std::chrono::steady_clock::time_point splash_start_tp_{};
 
     // Console / Gamepad navigation & UI SFX tracking

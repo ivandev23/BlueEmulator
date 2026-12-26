@@ -583,6 +583,7 @@ void OverlayUI::init_splash(const fs::path& asset_dir) {
     }
     splash_active_ = true;
     splash_clock_started_ = false;
+    splash_boot_sfx_played_ = false;
 }
 
 void OverlayUI::release_splash_textures() {
@@ -601,7 +602,7 @@ void OverlayUI::release_splash_textures() {
     splash_active_ = false;
 }
 
-void OverlayUI::render_splash_screen() {
+void OverlayUI::render_splash_screen(InputAudioSystem& input_audio, const HostConfig& cfg) {
     if (!splash_active_ || splash_bg_tex_ == 0) return;
 
     const auto now = std::chrono::steady_clock::now();
@@ -612,7 +613,13 @@ void OverlayUI::render_splash_screen() {
 
     constexpr float kHoldSec = 3.00f;
     constexpr float kFadeSec = 0.65f;
+    constexpr float kBootSoundLeadSec = 0.50f;
     const float elapsed = std::chrono::duration<float>(now - splash_start_tp_).count();
+
+    if (!splash_boot_sfx_played_ && elapsed >= (kHoldSec + kFadeSec - kBootSoundLeadSec)) {
+        splash_boot_sfx_played_ = true;
+        input_audio.play_ui_sound(cfg.audio_volume * cfg.ui_sound_volume, UiSfx::Boot);
+    }
 
     if (elapsed >= kHoldSec + kFadeSec) {
         release_splash_textures();
@@ -1015,7 +1022,7 @@ OverlayActions OverlayUI::render(LibretroHost& host,
         ImGui::End();
     }
     update_ui_sound(input_audio, cfg, ui_interactive);
-    render_splash_screen();
+    render_splash_screen(input_audio, cfg);
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

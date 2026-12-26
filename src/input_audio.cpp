@@ -34,6 +34,7 @@ fs::path find_ui_sound_file(const fs::path& sound_dir) {
     std::vector<fs::path> candidates;
     for (const auto& entry : fs::directory_iterator(sound_dir, ec)) {
         if (!entry.is_regular_file(ec)) continue;
+        if (entry.path().filename() == "psp_boot_sound.mp3") continue;
         std::string ext = lower_ext(entry.path());
         if (ext == ".mp3" || ext == ".wav") {
             candidates.push_back(entry.path());
@@ -365,6 +366,7 @@ bool InputAudioSystem::init_ui_audio(const fs::path& sound_dir, const fs::path& 
         {UiSfx::Back, "sfx_back.wav"},
         {UiSfx::ToggleOn, "sfx_toggle_on.wav"},
         {UiSfx::ToggleOff, "sfx_toggle_off.wav"},
+        {UiSfx::Boot, "psp_boot_sound.mp3"},
     };
 
     auto find_optional = [&](const char* name) -> fs::path {
@@ -458,6 +460,9 @@ void InputAudioSystem::play_ui_sound(float volume, UiSfx kind) {
 
     size_t bank_idx = static_cast<size_t>(kind);
     if (bank_idx >= kUiSfxCount || ui_sfx_banks_[bank_idx].empty()) {
+        if (kind == UiSfx::Boot) {
+            return;
+        }
         bank_idx = static_cast<size_t>(UiSfx::Button);
     }
     if (ui_sfx_banks_[bank_idx].empty()) {

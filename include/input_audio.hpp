@@ -17,6 +17,7 @@ enum class UiSfx {
     Back,
     ToggleOn,
     ToggleOff,
+    Boot,
 };
 
 /**
@@ -85,7 +86,7 @@ private:
 
     SDL_AudioDeviceID ui_audio_dev_ = 0;
     int ui_sample_rate_ = 44100;
-    static constexpr size_t kUiSfxCount = 5;
+    static constexpr size_t kUiSfxCount = 6;
     std::array<std::vector<int16_t>, kUiSfxCount> ui_sfx_banks_;
     static constexpr size_t kMaxUiVoices = 8;
     ActiveVoice ui_voices_[kMaxUiVoices]{};
