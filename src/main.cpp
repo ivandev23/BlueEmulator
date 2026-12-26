@@ -5,8 +5,17 @@
 #include "overlay_ui.hpp"
 
 #include <SDL2/SDL.h>
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#  include <mmsystem.h>
+#  include <SDL2/SDL_syswm.h>
+#endif
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
@@ -18,24 +27,129 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void sync_swap_interval(SDL_Window* window) {
+#ifdef _WIN32
+struct Win32FullscreenState {
+    bool active = false;
+    bool has_saved_placement = false;
+    WINDOWPLACEMENT saved_placement{};
+    LONG_PTR saved_style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+    LONG_PTR saved_ex_style = WS_EX_APPWINDOW;
+};
+
+void disable_win32_dwm_transitions(HWND hwnd) {
+    static HMODULE dwm_mod = LoadLibraryW(L"dwmapi.dll");
+    using PFN_DwmSetWindowAttribute = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    static PFN_DwmSetWindowAttribute fn_set_attr =
+        dwm_mod ? reinterpret_cast<PFN_DwmSetWindowAttribute>(
+                      reinterpret_cast<void*>(GetProcAddress(dwm_mod, "DwmSetWindowAttribute")))
+                : nullptr;
+    if (fn_set_attr) {
+        BOOL disable = TRUE;
+        // DWMWA_TRANSITIONS_FORCEDISABLED = 3
+        fn_set_attr(hwnd, 3, &disable, sizeof(disable));
+    }
+}
+
+bool apply_win32_borderless_fullscreen(SDL_Window* window, bool enable, HostConfig& cfg,
+                                       Win32FullscreenState& state) {
+    SDL_SysWMinfo wm{};
+    SDL_VERSION(&wm.version);
+    if (!window || !SDL_GetWindowWMInfo(window, &wm) || wm.subsystem != SDL_SYSWM_WINDOWS) {
+        return state.active;
+    }
+    HWND hwnd = wm.info.win.window;
+    if (!hwnd) return state.active;
+
+    disable_win32_dwm_transitions(hwnd);
+
+    if (enable) {
+        if (!state.active) {
+            int cur_w = 0, cur_h = 0;
+            SDL_GetWindowSize(window, &cur_w, &cur_h);
+            if (cur_w >= 480 && cur_h >= 272) {
+                cfg.window_width = cur_w;
+                cfg.window_height = cur_h;
+            }
+            state.saved_placement.length = sizeof(WINDOWPLACEMENT);
+            state.has_saved_placement = (GetWindowPlacement(hwnd, &state.saved_placement) != FALSE);
+            LONG_PTR cur_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            state.saved_ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            state.saved_style = (cur_style & (WS_CAPTION | WS_THICKFRAME))
+                                    ? (cur_style & ~(WS_MAXIMIZE | WS_MINIMIZE))
+                                    : (WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        }
+
+        HMONITOR hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (!GetMonitorInfoW(hmon, &mi)) {
+            return state.active;
+        }
+        const int mon_x = static_cast<int>(mi.rcMonitor.left);
+        const int mon_y = static_cast<int>(mi.rcMonitor.top);
+        const int mon_w = std::max(640, static_cast<int>(mi.rcMonitor.right - mi.rcMonitor.left));
+        const int mon_h = std::max(480, static_cast<int>(mi.rcMonitor.bottom - mi.rcMonitor.top));
+
+        // Bypass NVIDIA (WS_POPUP/TOPMOST) and Intel/AMD (exact monitor rect) WGL exclusive
+        // fullscreen heuristics using an overlapped borderless window 1px wider than the display.
+        LONG_PTR fs_style = WS_OVERLAPPED | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_VISIBLE;
+        LONG_PTR fs_ex = (state.saved_ex_style & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE |
+                                                   WS_EX_DLGMODALFRAME | WS_EX_TOPMOST)) |
+                         WS_EX_APPWINDOW;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, fs_style);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, fs_ex);
+        SetWindowPos(hwnd, HWND_TOP, mon_x, mon_y, mon_w + 1, mon_h,
+                     SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        SetForegroundWindow(hwnd);
+        state.active = true;
+    } else {
+        SetWindowLongPtrW(hwnd, GWL_STYLE, state.saved_style);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, state.saved_ex_style);
+        if (state.has_saved_placement) {
+            SetWindowPlacement(hwnd, &state.saved_placement);
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        } else {
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            SDL_SetWindowSize(window, std::max(480, cfg.window_width), std::max(272, cfg.window_height));
+            SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
+        state.active = false;
+    }
+    return state.active;
+}
+#endif
+
+int sync_swap_interval(SDL_Window* window) {
 #ifdef _WIN32
     // Sync to vblank on Windows so DWM/WGL does not flicker or tear in borderless fullscreen.
     SDL_DisplayMode desktop_mode{};
     const int win_display = window ? SDL_GetWindowDisplayIndex(window) : -1;
-    if (win_display >= 0 && SDL_GetDesktopDisplayMode(win_display, &desktop_mode) == 0 &&
-        desktop_mode.refresh_rate > 0 && desktop_mode.refresh_rate < 55) {
+    const int refresh = (win_display >= 0 && SDL_GetDesktopDisplayMode(win_display, &desktop_mode) == 0)
+                            ? desktop_mode.refresh_rate
+                            : 0;
+    if (refresh > 0 && refresh < 55) {
         SDL_GL_SetSwapInterval(0);
-    } else if (SDL_GL_SetSwapInterval(1) != 0) {
-        SDL_GL_SetSwapInterval(0);
+        return 0;
     }
+    if (SDL_GL_SetSwapInterval(1) == 0) {
+        return refresh > 0 ? refresh : 60;
+    }
+    SDL_GL_SetSwapInterval(0);
+    return 0;
 #else
     (void)window;
     SDL_GL_SetSwapInterval(0); // Pacing handled cleanly with steady_clock for 120/144Hz monitors.
+    return 0;
 #endif
 }
 
-void toggle_fullscreen(SDL_Window* window, HostConfig& cfg) {
+void toggle_fullscreen(SDL_Window* window, HostConfig& cfg, int& vsync_refresh
+#ifdef _WIN32
+                       , Win32FullscreenState& win32_fs
+#endif
+) {
     if (!window) return;
     static auto last_toggle = std::chrono::steady_clock::time_point::min();
     const auto now = std::chrono::steady_clock::now();
@@ -45,6 +159,10 @@ void toggle_fullscreen(SDL_Window* window, HostConfig& cfg) {
     }
     last_toggle = now;
 
+#ifdef _WIN32
+    cfg.fullscreen = apply_win32_borderless_fullscreen(window, !win32_fs.active, cfg, win32_fs);
+    vsync_refresh = sync_swap_interval(window);
+#else
     const Uint32 fs_mask = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP;
     const bool is_currently_fs = (SDL_GetWindowFlags(window) & fs_mask) != 0;
     const bool target_fs = !is_currently_fs;
@@ -56,37 +174,18 @@ void toggle_fullscreen(SDL_Window* window, HostConfig& cfg) {
             cfg.window_width = cur_w;
             cfg.window_height = cur_h;
         }
-#ifdef _WIN32
-        // Prevent DWM/Win32 non-client resize style thrashing while entering desktop fullscreen.
-        SDL_SetWindowResizable(window, SDL_FALSE);
-#endif
         if (SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
             std::fprintf(stderr, "[SDL] SDL_SetWindowFullscreen(enable) failed: %s\n", SDL_GetError());
-#ifdef _WIN32
-            SDL_SetWindowResizable(window, SDL_TRUE);
-#endif
         }
     } else {
         if (SDL_SetWindowFullscreen(window, 0) != 0) {
             std::fprintf(stderr, "[SDL] SDL_SetWindowFullscreen(disable) failed: %s\n", SDL_GetError());
-        } else {
-#ifdef _WIN32
-            SDL_SetWindowResizable(window, SDL_TRUE);
-            SDL_DisplayMode desktop_mode{};
-            const int win_display = SDL_GetWindowDisplayIndex(window);
-            int cur_w = 0, cur_h = 0;
-            SDL_GetWindowSize(window, &cur_w, &cur_h);
-            if (win_display >= 0 && SDL_GetDesktopDisplayMode(win_display, &desktop_mode) == 0 &&
-                cur_w >= desktop_mode.w && cur_h >= desktop_mode.h) {
-                SDL_SetWindowSize(window, std::max(480, cfg.window_width), std::max(272, cfg.window_height));
-                SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-            }
-#endif
         }
     }
 
     cfg.fullscreen = (SDL_GetWindowFlags(window) & fs_mask) != 0;
-    sync_swap_interval(window);
+    vsync_refresh = sync_swap_interval(window);
+#endif
 }
 
 // Keep X11 _NET_WM_ICON comfortably within Xlib/XWayland property size limits (<= 128x128).
@@ -178,15 +277,16 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
-    Uint32 win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
+#ifdef _WIN32
+    const bool win32_timer_ok = (timeBeginPeriod(1) == TIMERR_NOERROR);
+#endif
+
+    Uint32 win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+#ifndef _WIN32
     if (cfg.fullscreen) {
         win_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-#ifndef _WIN32
-        win_flags |= SDL_WINDOW_RESIZABLE;
-#endif
-    } else {
-        win_flags |= SDL_WINDOW_RESIZABLE;
     }
+#endif
 
     SDL_Window* window = SDL_CreateWindow(
         (cfg.window_title + " — Biblioteca").c_str(),
@@ -209,7 +309,14 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_GL_MakeCurrent(window, gl_ctx);
-    sync_swap_interval(window);
+    int vsync_refresh = sync_swap_interval(window);
+#ifdef _WIN32
+    Win32FullscreenState win32_fs;
+    if (cfg.fullscreen) {
+        cfg.fullscreen = apply_win32_borderless_fullscreen(window, true, cfg, win32_fs);
+        vsync_refresh = sync_swap_interval(window);
+    }
+#endif
 
     GLRenderer renderer;
     if (!renderer.init()) {
@@ -322,7 +429,11 @@ int main(int argc, char** argv) {
                   (ev.key.keysym.mod & KMOD_ALT)));
             if (is_fs_hotkey_down) {
                 if (!ev.key.repeat && !handled_fs_hotkey) {
-                    toggle_fullscreen(window, cfg);
+#ifdef _WIN32
+                    toggle_fullscreen(window, cfg, vsync_refresh, win32_fs);
+#else
+                    toggle_fullscreen(window, cfg, vsync_refresh);
+#endif
                     handled_fs_hotkey = true;
                 }
                 continue; // Keep Alt+Enter / F11 from also triggering focused ImGui buttons.
@@ -440,7 +551,13 @@ int main(int argc, char** argv) {
         OverlayActions actions = overlay.render(host, renderer, input_audio, cfg, app_root, current_fps);
         if (actions.request_quit) running = false;
         if (actions.request_reset) host.reset_game();
-        if (actions.request_toggle_fullscreen) toggle_fullscreen(window, cfg);
+        if (actions.request_toggle_fullscreen) {
+#ifdef _WIN32
+            toggle_fullscreen(window, cfg, vsync_refresh, win32_fs);
+#else
+            toggle_fullscreen(window, cfg, vsync_refresh);
+#endif
+        }
         if (actions.request_save_state) {
             if (save_slot_with_thumb(overlay.active_slot())) {
                 overlay.show_toast("Estado guardado (Slot " + std::to_string(overlay.active_slot()) + ")");
@@ -518,18 +635,32 @@ int main(int argc, char** argv) {
         if (target_fps < 30.0 || target_fps > 120.0) target_fps = 60.0;
         auto frame_dur = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / target_fps));
-        next_frame_time += frame_dur;
-        auto after_swap = std::chrono::steady_clock::now();
-        auto max_lag = std::max(frame_dur * 2,
-                                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                    std::chrono::milliseconds(40)));
-        if (next_frame_time > after_swap) {
-            std::this_thread::sleep_until(next_frame_time);
-        } else if (after_swap - next_frame_time > max_lag) {
-            next_frame_time = after_swap;
+        const bool vsync_paces_60 =
+#ifdef _WIN32
+            (vsync_refresh >= 58 && vsync_refresh <= 62 && std::abs(target_fps - 60.0) <= 2.5);
+#else
+            false;
+        (void)vsync_refresh;
+#endif
+        if (vsync_paces_60) {
+            next_frame_time = std::chrono::steady_clock::now();
+        } else {
+            next_frame_time += frame_dur;
+            auto after_swap = std::chrono::steady_clock::now();
+            auto max_lag = std::max(frame_dur * 2,
+                                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                        std::chrono::milliseconds(40)));
+            if (next_frame_time > after_swap) {
+                std::this_thread::sleep_until(next_frame_time);
+            } else if (after_swap - next_frame_time > max_lag) {
+                next_frame_time = after_swap;
+            }
         }
     }
 
+#ifdef _WIN32
+    if (win32_timer_ok) timeEndPeriod(1);
+#endif
     host.shutdown();
     overlay.shutdown();
     renderer.shutdown();

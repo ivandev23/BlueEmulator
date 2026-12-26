@@ -16,7 +16,7 @@ ifeq ($(TARGET),win64)
   PNG_CFLAGS := $(shell $(PKG_CONFIG) --cflags libpng16 2>/dev/null)
   PNG_LIBS := $(shell $(PKG_CONFIG) --libs libpng16 2>/dev/null || echo "-lpng16")
   INCLUDES := -Iinclude -Ithird_party/libretro -Ithird_party/imgui -Ithird_party/imgui/backends -Ithird_party/audio $(SDL2_CFLAGS) $(PNG_CFLAGS)
-  LDFLAGS := $(SDL2_LIBS) $(PNG_LIBS) -lz -lopengl32 -lcomdlg32 -lole32 -luuid -lshell32 -mwindows
+  LDFLAGS := $(SDL2_LIBS) $(PNG_LIBS) -lz -lopengl32 -lcomdlg32 -lole32 -luuid -lshell32 -lwinmm -mwindows
   BUILD_DIR := build/win64
   OUT_TARGET := BlueEmulator.exe
   RES_OBJ := $(BUILD_DIR)/assets/blue_emulator_res.o

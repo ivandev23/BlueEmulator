@@ -971,7 +971,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
         ImGui::TextDisabled("Mando: %s", input_audio.primary_controller_name().c_str());
         pop_font();
         ImGui::SameLine(0.0f, 10.0f);
-        if (ImGui::Button(cfg.fullscreen ? "Ventana (F11)" : "Pantalla Completa", ImVec2(158.0f, 28.0f))) {
+        if (ImGui::Button(cfg.fullscreen ? "Ventana (F11)##fs_btn" : "Pantalla Completa##fs_btn", ImVec2(158.0f, 28.0f))) {
             actions.request_toggle_fullscreen = true;
         }
         ImGui::SameLine(0.0f, 6.0f);

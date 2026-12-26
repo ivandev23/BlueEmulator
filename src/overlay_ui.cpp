@@ -1022,7 +1022,8 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
                     visible_ = false;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(cfg.fullscreen ? "Modo Ventana (F11)" : "Pantalla Completa (F11)",
+                if (ImGui::Button(cfg.fullscreen ? "Modo Ventana (F11)##fs_overlay_btn"
+                                                 : "Pantalla Completa (F11)##fs_overlay_btn",
                                   ImVec2(215.0f, 34.0f))) {
                     actions.request_toggle_fullscreen = true;
                 }
