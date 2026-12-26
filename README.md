@@ -52,7 +52,9 @@ BlueEmulator/
 ├── include/                 # Cabeceras C++ (config, psp_iso_reader, gl_renderer, libretro_host, input_audio, overlay_ui)
 ├── saves/                   # Partidas guardadas (Memstick PSP) y savestates (.stateN + .png)
 ├── scripts/
+│   ├── blue_emulator.nsi    # Instalador NSIS para Windows x64 (.exe)
 │   ├── build_deb.sh         # Empaquetado Debian (.deb) con acceso directo e icono
+│   ├── build_win64.sh       # Empaquetado Windows x64 (Setup.exe + ZIP portable)
 │   └── setup_deps.sh        # Script para descargar core, assets, ImGui y libretro.h
 ├── src/                     # Implementación en C++17 (incluye launcher_ui.cpp y psp_iso_reader.cpp)
 ├── system/PPSSPP/           # Assets y fuentes de PPSSPP (flash0, lang, Roboto, shaders)
@@ -82,15 +84,17 @@ make -j$(nproc)
 ./blue_emulator
 ```
 
-### 4. Generar paquete `.deb` (para Releases)
+### 4. Generar paquete `.deb` (Linux) o `.exe` (Windows x64)
 ```bash
+# Linux (.deb)
 make deb
 # Salida: dist/blue-emulator_1.0.0_amd64.deb
+
+# Windows x64 (desde MSYS2 MINGW64 o compilación cruzada)
+make win64
+# Salidas: dist/BlueEmulator-1.0.0-win64-setup.exe y dist/BlueEmulator-1.0.0-win64-portable.zip
 ```
-Los usuarios finales pueden instalar el `.deb` publicado en GitHub Releases con:
-```bash
-sudo apt install ./blue-emulator_1.0.0_amd64.deb
-```
+Los usuarios finales pueden instalar el `.deb` o el instalador `.exe` publicados en GitHub Releases.
 
 Al iniciarse abrirá la **Biblioteca gráfica**, donde verás tu juego con su carátula, metadatos y botones para jugar o explorar más carpetas/ISOs. Si activas el checkbox **"Arrancar este juego automáticamente al abrir"** (o pasas `--autoboot`), en las siguientes ejecuciones entrará directo al juego.
 
