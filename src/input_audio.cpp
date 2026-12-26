@@ -46,7 +46,8 @@ fs::path find_ui_sound_file(const fs::path& sound_dir) {
 }
 
 bool decode_sound_to_stereo_s16(const fs::path& path, int target_rate,
-                                std::vector<int16_t>& out_stereo) {
+                                std::vector<int16_t>& out_stereo,
+                                double max_leading_trim_sec = 0.06) {
     out_stereo.clear();
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in.is_open()) return false;
@@ -156,10 +157,12 @@ bool decode_sound_to_stereo_s16(const fs::path& path, int target_rate,
         return false;
     }
 
-    // Trim MP3 encoder leading silence so button clicks feel instantaneous.
+    // Trim encoder / file leading silence so UI and boot sounds match visual timing.
     const int32_t thresh = std::max<int32_t>(32, peak / 40);
     size_t first_active = 0;
-    const size_t max_trim = std::min(dst_frames / 4, static_cast<size_t>(target_rate * 0.06));
+    const size_t max_trim = std::min(
+        dst_frames > 1 ? dst_frames - 1 : 0,
+        static_cast<size_t>(target_rate * std::max(0.0, max_leading_trim_sec)));
     while (first_active < max_trim) {
         int32_t amp = std::max(std::abs(out_stereo[first_active * 2]),
                                std::abs(out_stereo[first_active * 2 + 1]));
@@ -423,8 +426,10 @@ bool InputAudioSystem::init_ui_audio(const fs::path& sound_dir, const fs::path& 
 
     for (const auto& entry : kOptionalBanks) {
         fs::path p = find_optional(entry.filename);
+        const double max_trim_sec = (entry.kind == UiSfx::Boot) ? 4.0 : 0.06;
         if (!p.empty() && decode_sound_to_stereo_s16(p, ui_sample_rate_,
-                                                     ui_sfx_banks_[static_cast<size_t>(entry.kind)])) {
+                                                     ui_sfx_banks_[static_cast<size_t>(entry.kind)],
+                                                     max_trim_sec)) {
             loaded_any = true;
         }
     }
