@@ -23,6 +23,28 @@ Juegos probados actualmente
       - **Savestate ``BEZ1`` Slot 1:** ``11.6 MB`` + miniatura PNG ``77 KB`` (frente a ``40 MB`` sin comprimir, ``~71%`` menos).
       - **Savestate ``BEZ1`` Slot 2:** ``4.2 MB`` + miniatura PNG ``22 KB`` (``~90%`` de ahorro).
 
+Rendimiento en juegos pesados: *Gran Turismo* (`UCUS98632`)
+------------------------------------------------------------
+
+**BlueEmulator** maneja con fluidez títulos 3D pesados de PSP gracias a la aceleración hardware **OpenGL 3.3 Core**, al reescalado automático del FBO (`GLRenderer::ensure_fbo_size`) y al control de cadencia con `steady_clock`:
+
+.. grid:: 2
+   :gutter: 3
+
+   .. grid-item-card:: Métricas observadas en *Gran Turismo* (`UCUS98632`)
+
+      - **Imagen probada:** ``Gran Turismo (USA) (En,Fr,Es) (v1.00).iso`` (``1.02 GB`` / ``1,047.0 MB``, FW PSP ``5.55``).
+      - **Rendimiento observado en partida:** **`59.9 FPS`** estables a resolución interna **`2400×1350` (`5×`)** en renderizado hardware OpenGL.
+      - **Savestate ``BEZ1`` Slot 1:** ``8.9 MB`` (`9,381,543` bytes) + miniatura PNG ``29 KB`` (reducción de ``~78%`` frente a los ``40 MB`` sin comprimir).
+      - **Comportamiento:** pista, carrocería, reflejos y HUD telemétrico del juego sostenidos a velocidad completa sin caídas visibles ni desfase de audio.
+
+   .. grid-item-card:: Captura real en ejecución (`59.9 FPS | 2400×1350`)
+
+      .. figure:: images/granturismo_preview.png
+         :alt: Gran Turismo PSP ejecutándose en BlueEmulator a 59.9 FPS y 2400x1350
+
+         *Gran Turismo* (`UCUS98632`) corriendo a ``59.9 FPS`` y resolución ``2400×1350`` (visible en el HUD superior izquierdo).
+
 Capturas de perfilado y funciones por juego
 -------------------------------------------
 

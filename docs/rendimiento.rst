@@ -44,15 +44,31 @@ En monitores de ``120 Hz`` o ``144 Hz``, depender de VSync (``SDL_GL_SetSwapInte
      - ``1920 × 1088``
      - ``2,088,960`` px (``16×``)
      - Coincide con la preasignación base del FBO en ``GLRenderer::ensure_fbo_size``.
+   * - ``5x`` (juegos pesados)
+     - ``2400 × 1350``
+     - ``3,240,000`` px (``25×``)
+     - Probado con fluidez en *Gran Turismo* (``59.9 FPS`` estables; el FBO crece automáticamente).
 
-- **Preasignación del FBO:** ``ensure_fbo_size`` asigna desde el inicio al menos ``1920 × 1088`` en ``GL_RGBA8`` + ``GL_DEPTH24_STENCIL8`` (``~16.7 MB`` de VRAM base), evitando reallocaciones al escalar en vivo.
-- **Vía hardware vs software:** en modo hardware (``hw=1``) no existe copia CPU→GPU por frame; solo se dibuja un *fullscreen quad* texturizado en ``render_to_screen``.
+- **Preasignación y crecimiento dinámico del FBO:** ``ensure_fbo_size`` asigna desde el inicio al menos ``1920 × 1088`` en ``GL_RGBA8`` + ``GL_DEPTH24_STENCIL8`` (``~16.7 MB`` de VRAM base) y amplía el framebuffer automáticamente cuando seleccionas escalas mayores como ``2400 × 1350`` (`5×`).
+- **Vía hardware vs software:** en modo hardware (``hw=1``) no existe copia CPU→GPU por frame; solo se dibuja un *fullscreen quad* texturizado en ``render_to_screen``, permitiendo mantener juegos 3D pesados a ``60 FPS`` incluso en resoluciones altas.
 - **Scanlines CRT:** se calculan analíticamente en el *fragment shader* del *quad* final, sin pases extra.
 
-.. figure:: images/gameplay_preview.png
-   :alt: Salida hardware OpenGL 3.3 Core escalada en BlueEmulator
+.. grid:: 2
+   :gutter: 3
 
-   Salida gráfica del núcleo PPSSPP renderizada vía ``RETRO_HW_CONTEXT_OPENGL_CORE`` dentro del FBO de ``GLRenderer``.
+   .. grid-item-card:: Carga 3D pesada (`59.9 FPS | 2400×1350`)
+
+      .. figure:: images/granturismo_preview.png
+         :alt: Gran Turismo corriendo a 59.9 FPS y 2400x1350
+
+         *Gran Turismo* demuestra un rendimiento sólido de ``59.9 FPS`` en juegos pesados a escala ``5×`` (`2400×1350`).
+
+   .. grid-item-card:: Renderizado Hardware OpenGL 3.3 Core
+
+      .. figure:: images/gameplay_preview.png
+         :alt: Salida hardware OpenGL 3.3 Core escalada en BlueEmulator
+
+         Salida gráfica del núcleo PPSSPP renderizada vía ``RETRO_HW_CONTEXT_OPENGL_CORE`` dentro del FBO de ``GLRenderer``.
 
 3. Capacidades CPU / SIMD (`RETRO_PERF_INTERFACE`)
 --------------------------------------------------

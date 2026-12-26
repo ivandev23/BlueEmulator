@@ -33,6 +33,8 @@ Cliente de escritorio dedicado en **C++17** que embebe el núcleo **PPSSPP (`pps
 
 ![Vista del juego en ventana propia](docs/images/gameplay_preview.png)
 
+![Gran Turismo a 59.9 FPS y 2400x1350 en BlueEmulator](docs/images/granturismo_preview.png)
+
 ![Menú integrado Dear ImGui](docs/images/overlay_preview.png)
 
 ---

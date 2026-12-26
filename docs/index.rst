@@ -109,6 +109,20 @@ Capturas del Emulador
 
          Renderizado hardware escalado sobre el FBO ``1920×1088`` manteniendo relación ``16:9``.
 
+   .. grid-item-card:: Juegos Pesados a 5× (`59.9 FPS | 2400×1350`)
+
+      .. figure:: images/granturismo_preview.png
+         :alt: Gran Turismo PSP corriendo en BlueEmulator a 59.9 FPS y 2400x1350
+
+         *Gran Turismo* (`UCUS98632`, ``1.02 GB``) funcionando fluido a ``59.9 FPS`` y ``2400×1350``, mostrando buen desempeño en títulos 3D exigentes.
+
+   .. grid-item-card:: Menú Superpuesto en Partida (`F1` / `Tab`)
+
+      .. figure:: images/overlay_preview.png
+         :alt: Menú superpuesto Dear ImGui durante la partida
+
+         Control en vivo de ranuras rápidas, guía visual, opciones del núcleo PPSSPP y regreso inmediato a la biblioteca.
+
 .. toctree::
    :hidden:
    :maxdepth: 1
