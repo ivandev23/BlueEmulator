@@ -40,6 +40,7 @@ html_theme_options = {
     "light_css_variables": {
         "color-brand-primary": "#0A6C9D",
         "color-brand-content": "#0A6C9D",
+        "color-sidebar-brand-text": "#0A6C9D",
         "sd-color-primary": "#0A6C9D",
         "sd-color-card-border-hover": "#0A6C9D",
     },
@@ -50,6 +51,7 @@ html_theme_options = {
         "color-background-border": "#263242",
         "color-brand-primary": "#BFEAFF",
         "color-brand-content": "#BFEAFF",
+        "color-sidebar-brand-text": "#BFEAFF",
         "color-foreground-primary": "#EAF4FC",
         "color-foreground-secondary": "#A8BDCE",
         "sd-color-primary": "#BFEAFF",

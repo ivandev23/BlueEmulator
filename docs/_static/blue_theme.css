@@ -5,14 +5,33 @@
   --be-border: rgba(191, 234, 255, 0.20);
 }
 
-/* Fix giant sidebar logo (constrain 256x256 icon to a clean badge size) */
+/* Sidebar brand: centered single logo + title, non-draggable, consistent size across Light/Dark/Auto */
 .sidebar-brand {
-  padding: 0.9rem 1rem 0.6rem 1rem !important;
-  gap: 0.55rem;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 0.9rem 1rem 0.65rem 1rem !important;
+  gap: 0.35rem;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sidebar-brand *,
+.sidebar-logo,
+.mobile-header .header-center a {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sidebar-logo-container {
-  margin: 0.15rem auto 0.45rem auto !important;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 0.15rem auto 0.35rem auto !important;
 }
 
 .sidebar-logo {
@@ -20,16 +39,36 @@
   width: 64px !important;
   height: 64px !important;
   border-radius: 10px;
-  border: 1px solid rgba(191, 234, 255, 0.28);
+  border: 1px solid rgba(10, 108, 157, 0.28);
   padding: 4px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+body[data-theme="dark"] .sidebar-logo {
+  border-color: rgba(191, 234, 255, 0.28);
   background: rgba(17, 19, 24, 0.85);
 }
 
-body[data-theme="dark"] .sidebar-brand-text {
-  color: var(--be-ice);
-  font-size: 1.05rem;
-  font-weight: 700;
+.sidebar-brand-text {
+  display: block;
+  width: 100%;
+  margin: 0.15rem 0 0 0 !important;
+  text-align: center;
+  font-size: 1.125rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
   letter-spacing: 0.02em;
+  color: var(--color-sidebar-brand-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  body[data-theme="auto"] .sidebar-logo {
+    border-color: rgba(191, 234, 255, 0.28);
+    background: rgba(17, 19, 24, 0.85);
+  }
+  body[data-theme="auto"] .sidebar-brand-text {
+    color: var(--be-ice);
+  }
 }
 
 /* Airy sidebar tree spacing */
