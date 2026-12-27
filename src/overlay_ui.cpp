@@ -613,7 +613,7 @@ void OverlayUI::render_splash_screen(InputAudioSystem& input_audio, const HostCo
 
     constexpr float kHoldSec = 3.00f;
     constexpr float kFadeSec = 0.65f;
-    constexpr float kBootTriggerSec = 2.70f; // ~3.0s earlier than pre-trim 5.71s; peak (+0.78s) lands mid-fade (3.00s..3.65s).
+    constexpr float kBootTriggerSec = 2.15f; // Crescendo (+0.78s) aligns cleanly with fade-out start at 3.00s.
     const float elapsed = std::chrono::duration<float>(now - splash_start_tp_).count();
 
     if (!splash_boot_sfx_played_ && elapsed >= kBootTriggerSec) {
