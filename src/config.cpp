@@ -97,6 +97,8 @@ fs::path resolve_app_root(const char* argv0) {
         fs::path dir = self_exe.parent_path();
         if (fs::exists(dir / "cores", ec)) return dir;
         if (fs::exists(dir.parent_path() / "cores", ec)) return dir.parent_path();
+        // AppImage layout: exe in <AppDir>/usr/bin, resources in <AppDir>
+        if (fs::exists(dir.parent_path().parent_path() / "cores", ec)) return dir.parent_path().parent_path();
     }
 #endif
     fs::path cwd = fs::current_path(ec);
