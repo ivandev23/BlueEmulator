@@ -20,57 +20,42 @@ on:
 
 jobs:
   build-linux:
-    # Build the .deb and the .AppImage inside an Ubuntu 22.04 container
-    # (glibc 2.35 / GLIBCXX_3.4.30) on purpose: building on a newer distro would stamp a higher glibc
-    # floor into the binary and break it on older systems (e.g. Debian 13
-    # ships glibc 2.41 and cannot load a binary built against glibc 2.43).
-    # Using a container instead of the ubuntu-22.04 hosted runner keeps
-    # this working after GitHub retires that runner image (April 2027).
-    runs-on: ubuntu-24.04
+    # Built directly on ubuntu-latest (no container). The .deb inherits
+    # the runner's glibc/libstdc++ floors (see Depends in build_deb.sh);
+    # the .AppImage additionally bundles a copy of glibc (loader + libc)
+    # so it runs on older Debian/Ubuntu hosts too.
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout BlueEmulator
         uses: actions/checkout@v4
 
-      - name: Build Linux (.deb) inside Ubuntu 22.04 container
+      - name: Install Linux build dependencies
         run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/work" -w /work \
-            ubuntu:22.04 bash -euo pipefail -c '
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                build-essential g++ make pkg-config \
-                libsdl2-dev libpng-dev zlib1g-dev libgl1-mesa-dev \
-                fakeroot dpkg-dev desktop-file-utils \
-                curl unzip binutils file ca-certificates git
-              bash scripts/setup_deps.sh
-              make deb
-              bash scripts/build_appimage.sh
-              ls -lh dist/
-            '
+          sudo apt-get update
+          DEBIAN_FRONTEND=noninteractive sudo apt-get install -y --no-install-recommends \
+            build-essential g++ make pkg-config \
+            libsdl2-dev libpng-dev zlib1g-dev libgl1-mesa-dev \
+            fakeroot dpkg-dev desktop-file-utils \
+            curl unzip binutils file ca-certificates git
 
-      - name: Verify glibc/libstdc++ floors (<= Ubuntu 22.04)
+      - name: Build Linux (.deb + .AppImage)
+        run: |
+          bash scripts/setup_deps.sh
+          make deb
+          bash scripts/build_appimage.sh
+          ls -lh dist/
+
+      - name: Report glibc/libstdc++ requirements
         run: |
           set -uo pipefail
-          echo "Host runner: $(ldd --version | head -n1) (build ran in Ubuntu 22.04 container: glibc 2.35)"
-          fail=0
-          check_floor() {
-            file="$1"; prefix="$2"; max_allowed="$3"
-            found=$(objdump -T "$file" | grep -o "${prefix}[0-9][0-9.]*" | sort -Vu | tail -n1 || true)
-            echo "$file: max ${prefix} = ${found:-none} (allowed <= ${max_allowed})"
-            if [ -n "$found" ]; then
-              highest=$(printf "%s\n%s\n" "$max_allowed" "${found#${prefix}}" | sort -V | tail -n1)
-              if [ "$highest" != "$max_allowed" ]; then
-                echo "ERROR: $file requires ${prefix}${found#${prefix}}, above the Ubuntu 22.04 floor (${max_allowed})" >&2
-                fail=1
-              fi
-            fi
-          }
-          check_floor ./blue_emulator GLIBC_ 2.35
-          check_floor ./blue_emulator GLIBCXX_ 3.4.30
-          check_floor ./cores/ppsspp_libretro.so GLIBC_ 2.35
-          check_floor ./cores/ppsspp_libretro.so GLIBCXX_ 3.4.30
-          exit "$fail"
+          echo "Build system: $(ldd --version | head -n1)"
+          for file in ./blue_emulator ./cores/ppsspp_libretro.so; do
+            for prefix in GLIBC_ GLIBCXX_; do
+              found=$(objdump -T "$file" | grep -o "${prefix}[0-9][0-9.]*" | sort -Vu | tail -n1 || true)
+              echo "$file: max ${prefix} = ${found:-none}"
+            done
+          done
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
