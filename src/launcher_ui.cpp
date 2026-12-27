@@ -167,19 +167,40 @@ void apply_uv_zoom(ImVec2& uv0, ImVec2& uv1, float zoom) {
     uv1 = ImVec2(center.x + half.x, center.y + half.y);
 }
 
-void draw_ambient_particles(ImDrawList* dl, ImVec2 origin, ImVec2 size, float t) {
+void draw_ambient_particles(ImDrawList* dl, ImVec2 origin, ImVec2 size, float t, bool subtle) {
     if (!dl || size.x <= 10.0f || size.y <= 10.0f) return;
-    constexpr int kCount = 16;
-    for (int i = 0; i < kCount; ++i) {
-        float seed = static_cast<float>(i) * 1.37f;
-        float x_norm = std::fmod(0.07f + i * 0.061f + 0.025f * std::sin(t * 0.35f + seed), 1.0f);
-        float speed = 0.018f + (i % 4) * 0.006f;
-        float y_norm = 1.0f - std::fmod(t * speed + i * 0.19f, 1.0f);
-        float radius = 1.6f + static_cast<float>(i % 3) * 1.1f;
-        float pulse = 0.55f + 0.45f * std::sin(t * 1.4f + seed);
-        int alpha = static_cast<int>((18.0f + (i % 3) * 8.0f) * pulse);
-        dl->AddCircleFilled(ImVec2(origin.x + x_norm * size.x, origin.y + y_norm * size.y),
-                            radius, IM_COL32(191, 234, 255, alpha));
+    const int count = subtle ? 16 : 26;
+    for (int i = 0; i < count; ++i) {
+        const float seed = static_cast<float>(i) * 1.37f;
+        const float step_x = subtle ? 0.061f : 0.039f;
+        float x_norm = std::fmod((subtle ? 0.07f : 0.05f) + i * step_x +
+                                     0.025f * std::sin(t * (subtle ? 0.35f : 0.38f) + seed),
+                                 1.0f);
+        if (x_norm < 0.0f) x_norm += 1.0f;
+        const float speed = (subtle ? 0.018f : 0.017f) + (i % 4) * 0.0055f;
+        const float y_norm = 1.0f - std::fmod(t * speed + i * (subtle ? 0.19f : 0.17f), 1.0f);
+        const float radius = subtle
+                                 ? (1.6f + static_cast<float>(i % 3) * 1.1f)
+                                 : (1.8f + static_cast<float>(i % 4) * 0.85f);
+        const float pulse = subtle ? (0.55f + 0.45f * std::sin(t * 1.4f + seed))
+                                   : (0.50f + 0.50f * std::sin(t * 1.65f + seed));
+        const ImVec2 pos(origin.x + x_norm * size.x, origin.y + y_norm * size.y);
+
+        if (subtle) {
+            const int alpha = static_cast<int>((18.0f + (i % 3) * 8.0f) * pulse);
+            dl->AddCircleFilled(pos, radius, IM_COL32(191, 234, 255, alpha));
+        } else {
+            const int core_alpha = static_cast<int>((72.0f + (i % 3) * 28.0f) * pulse);
+            const int halo_alpha = static_cast<int>(core_alpha * 0.28f);
+            dl->AddCircleFilled(pos, radius * 2.5f, IM_COL32(191, 234, 255, halo_alpha), 14);
+            dl->AddCircleFilled(pos, radius, IM_COL32(204, 240, 255, core_alpha), 12);
+            if ((i % 4) == 0) {
+                const float glint = radius * (1.85f + 0.35f * pulse);
+                const ImU32 glint_col = IM_COL32(236, 250, 255, static_cast<int>(core_alpha * 0.85f));
+                dl->AddLine(ImVec2(pos.x - glint, pos.y), ImVec2(pos.x + glint, pos.y), glint_col, 1.1f);
+                dl->AddLine(ImVec2(pos.x, pos.y - glint), ImVec2(pos.x, pos.y + glint), glint_col, 1.1f);
+            }
+        }
     }
 }
 
@@ -881,13 +902,16 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                     IM_COL32(17, 19, 24, 105), IM_COL32(17, 19, 24, 105),
                     IM_COL32(17, 19, 24, 210), IM_COL32(17, 19, 24, 210));
             }
-        } else if (app_bg_tex_ != 0) {
+        } else if (cfg.background_mode != "minimal" && app_bg_tex_ != 0) {
             ImVec2 uv0(0.0f, 0.0f), uv1(1.0f, 1.0f);
             compute_cover_uv(win_sz.x, win_sz.y, app_bg_w_, app_bg_h_, uv0, uv1);
             root_dl->AddImage(static_cast<ImTextureID>(app_bg_tex_), win_pos, win_max,
                               uv0, uv1, IM_COL32(210, 228, 245, 145));
         }
-        draw_ambient_particles(root_dl, win_pos, win_sz, anim_time_);
+        if (cfg.background_mode != "minimal") {
+            draw_ambient_particles(root_dl, win_pos, win_sz, anim_time_,
+                                   cfg.background_mode == "subtle");
+        }
         ImGui::PushStyleColor(ImGuiCol_ChildBg,
                               ImVec4(0.067f, 0.075f, 0.094f, show_cover_bg ? 0.54f : 0.64f));
 
@@ -946,7 +970,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
                             host.system_info().library_version ? host.system_info().library_version : "");
         pop_font();
 
-        float right_x = ImGui::GetWindowWidth() - 595.0f;
+        float right_x = ImGui::GetWindowWidth() - 690.0f;
         if (right_x > 400.0f) {
             ImGui::SameLine(right_x);
         } else {
@@ -974,9 +998,18 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
         if (!was_gallery) ImGui::PopStyleColor(3);
         ImGui::SameLine(0.0f, 12.0f);
         push_small();
-        ImGui::TextDisabled("Mando: %s", input_audio.primary_controller_name().c_str());
+        std::string ctrl_lbl = input_audio.primary_controller_name();
+        if (ctrl_lbl.size() > 14) {
+            ctrl_lbl = ctrl_lbl.substr(0, 12) + "..";
+        }
+        ImGui::TextDisabled("Mando: %s", ctrl_lbl.c_str());
         pop_font();
         ImGui::SameLine(0.0f, 10.0f);
+        if (ImGui::Button("Opciones", ImVec2(84.0f, 28.0f))) {
+            options_modal_open_ = true;
+            options_open_popup_ = true;
+        }
+        ImGui::SameLine(0.0f, 6.0f);
         if (ImGui::Button(cfg.fullscreen ? "Ventana (F11)##fs_btn" : "Pantalla Completa##fs_btn", ImVec2(158.0f, 28.0f))) {
             actions.request_toggle_fullscreen = true;
         }
@@ -1441,6 +1474,46 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
 
     if (browser_mode_ != BrowserMode::None) {
         render_file_browser_modal(input_audio, cfg, app_root, actions);
+    }
+    if (options_modal_open_) {
+        render_options_modal(input_audio, cfg, actions);
+    }
+}
+
+void OverlayUI::render_options_modal(InputAudioSystem& input_audio, HostConfig& cfg,
+                                     OverlayActions& actions) {
+    const char* modal_title = "Opciones de Apariencia y Rendimiento##OptionsModal";
+    if (options_open_popup_) {
+        ImGui::OpenPopup(modal_title);
+        options_open_popup_ = false;
+    }
+
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(610.0f, 375.0f), ImGuiCond_Appearing);
+
+    bool modal_open = options_modal_open_;
+    if (ImGui::BeginPopupModal(modal_title, &modal_open, ImGuiWindowFlags_NoCollapse)) {
+        render_common_settings(input_audio, cfg, actions, false);
+
+        ImGui::Spacing();
+        if (button_with_sfx("Guardar ajustes", 150.0f, 32.0f, UiSfx::Confirm, input_audio, cfg)) {
+            actions.request_save_config = true;
+        }
+        ImGui::SameLine();
+        if (button_with_sfx("Cerrar", 110.0f, 32.0f, UiSfx::Back, input_audio, cfg) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+            (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+            if (!explicit_sfx_played_) {
+                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Back);
+            }
+            options_modal_open_ = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (!modal_open) {
+        options_modal_open_ = false;
     }
 }
 

@@ -249,6 +249,12 @@ HostConfig load_config(const fs::path& path) {
             else if (key == "stretch_to_window") cfg.stretch_to_window = parse_bool(val, cfg.stretch_to_window);
             else if (key == "show_fps") cfg.show_fps = parse_bool(val, cfg.show_fps);
             else if (key == "use_system_file_dialog") cfg.use_system_file_dialog = parse_bool(val, cfg.use_system_file_dialog);
+            else if (key == "snowflake_cursor") cfg.snowflake_cursor = parse_bool(val, cfg.snowflake_cursor);
+            else if (key == "background_mode") {
+                if (val == "vivid" || val == "subtle" || val == "minimal") {
+                    cfg.background_mode = val;
+                }
+            }
             else if (key == "audio_volume") cfg.audio_volume = std::clamp(std::stof(val), 0.0f, 1.0f);
             else if (key == "ui_sound_volume") cfg.ui_sound_volume = std::clamp(std::stof(val), 0.0f, 1.0f);
             else if (key == "internal_resolution") cfg.internal_resolution = val;
@@ -288,6 +294,8 @@ bool save_config(const fs::path& path, const HostConfig& cfg) {
         << "stretch_to_window = " << (cfg.stretch_to_window ? "true" : "false") << "\n"
         << "show_fps = " << (cfg.show_fps ? "true" : "false") << "\n"
         << "use_system_file_dialog = " << (cfg.use_system_file_dialog ? "true" : "false") << "\n"
+        << "snowflake_cursor = " << (cfg.snowflake_cursor ? "true" : "false") << "\n"
+        << "background_mode = " << cfg.background_mode << "\n"
         << "audio_volume = " << cfg.audio_volume << "\n"
         << "ui_sound_volume = " << cfg.ui_sound_volume << "\n"
         << "internal_resolution = " << cfg.internal_resolution << "\n";

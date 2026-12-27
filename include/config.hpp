@@ -41,6 +41,10 @@ struct HostConfig {
     bool show_fps = false;
     /** @brief Prefiere el selector nativo del sistema (`zenity`/`kdialog` o Win32) sobre el modal ImGui. */
     bool use_system_file_dialog = false;
+    /** @brief Usa el cursor vectorial en forma de copo de nieve cuando el ratón está en la ventana. */
+    bool snowflake_cursor = true;
+    /** @brief Estilo del fondo de la interfaz (`"vivid"`, `"subtle"` o `"minimal"`). */
+    std::string background_mode = "vivid";
     /** @brief Volumen maestro de audio del emulador en rango `[0.0, 1.0]`. */
     float audio_volume = 0.70f;
     /** @brief Multiplicador de volumen para el sonido UI de botones en rango `[0.0, 1.0]`. */

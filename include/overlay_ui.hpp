@@ -171,6 +171,12 @@ private:
                              OverlayActions& actions);
     void render_movelist_tab();
     void render_controls_tab(const InputAudioSystem& input_audio);
+    void render_appearance_options(InputAudioSystem& input_audio, HostConfig& cfg,
+                                   OverlayActions& actions);
+    void render_common_settings(InputAudioSystem& input_audio, HostConfig& cfg,
+                                OverlayActions& actions, bool show_stretch);
+    void render_options_modal(InputAudioSystem& input_audio, HostConfig& cfg,
+                              OverlayActions& actions);
     void render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
                                HostConfig& cfg, OverlayActions& actions);
     void render_console_tab(const LibretroHost& host,
@@ -200,6 +206,7 @@ private:
     void update_animations(float dt, bool game_loaded);
     void render_splash_screen(InputAudioSystem& input_audio, const HostConfig& cfg);
     void release_splash_textures();
+    void render_snowflake_cursor(bool ui_interactive, const HostConfig& cfg);
     void trigger_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
                           float gain = 1.0f, UiSfx kind = static_cast<UiSfx>(0));
     void suppress_last_item_auto_sfx();
@@ -207,6 +214,10 @@ private:
                            InputAudioSystem& input_audio, const HostConfig& cfg);
     bool button_with_sfx(const char* label, float w, float h, UiSfx kind,
                          InputAudioSystem& input_audio, const HostConfig& cfg);
+    bool combo_with_sfx(const char* label, int* current_idx, const char* const items[],
+                        int count, float width, InputAudioSystem& input_audio,
+                        const HostConfig& cfg, UiSfx change_sfx,
+                        bool toggle_sfx_by_zero = false);
     void update_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
                          bool ui_interactive);
 
@@ -228,6 +239,8 @@ private:
     float toast_alpha_ = 0.0f;
     float hero_fade_ = 1.0f;
     float hero_slide_ = 0.0f;
+    float cursor_hover_t_ = 0.0f;
+    float cursor_click_t_ = 0.0f;
     int last_hero_game_ = -1;
     std::vector<float> card_hover_anim_;
 
@@ -273,6 +286,8 @@ private:
     int browser_selected_ = -1;
     bool browser_show_all_files_ = false;
     bool browser_open_popup_ = false;
+    bool options_modal_open_ = false;
+    bool options_open_popup_ = false;
 
     std::atomic<bool> native_dialog_running_{false};
     std::atomic<int> native_dialog_pid_{-1};

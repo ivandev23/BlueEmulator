@@ -385,7 +385,8 @@ bool OverlayUI::init(SDL_Window* window, SDL_GLContext gl_ctx,
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad |
+                      ImGuiConfigFlags_NoMouseCursorChange;
     io.IniFilename = nullptr;
 
     std::error_code ec;
@@ -913,6 +914,124 @@ bool OverlayUI::button_with_sfx(const char* label, float w, float h, UiSfx kind,
     return clicked;
 }
 
+bool OverlayUI::combo_with_sfx(const char* label, int* current_idx, const char* const items[],
+                               int count, float width, InputAudioSystem& input_audio,
+                               const HostConfig& cfg, UiSfx change_sfx,
+                               bool toggle_sfx_by_zero) {
+    if (!current_idx || count <= 0) return false;
+    *current_idx = std::clamp(*current_idx, 0, count - 1);
+    ImGui::SetNextItemWidth(width);
+    bool changed = false;
+    if (ImGui::BeginCombo(label, items[*current_idx])) {
+        for (int i = 0; i < count; ++i) {
+            const bool is_sel = (*current_idx == i);
+            const bool clicked = ImGui::Selectable(items[i], is_sel);
+            suppress_last_item_auto_sfx();
+            if (clicked && *current_idx != i) {
+                *current_idx = i;
+                changed = true;
+                const UiSfx sfx = toggle_sfx_by_zero
+                                      ? (i == 0 ? UiSfx::ToggleOn : UiSfx::ToggleOff)
+                                      : change_sfx;
+                trigger_ui_sound(input_audio, cfg, 1.0f, sfx);
+            } else if (clicked) {
+                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Button);
+            }
+            if (is_sel) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+void OverlayUI::render_snowflake_cursor(bool ui_interactive, const HostConfig& cfg) {
+    ImGuiIO& io = ImGui::GetIO();
+    const bool mouse_in_win = (window_ != nullptr) && (SDL_GetMouseFocus() == window_);
+    if (!cfg.snowflake_cursor) {
+        if (mouse_in_win && !ui_interactive && !splash_active_) {
+            SDL_ShowCursor(SDL_DISABLE);
+        }
+        return;
+    }
+
+    const bool has_valid_mouse = ui_interactive && mouse_in_win && ImGui::IsMousePosValid(&io.MousePos);
+
+    if (!has_valid_mouse) {
+        SDL_ShowCursor(mouse_in_win ? SDL_DISABLE : SDL_ENABLE);
+        return;
+    }
+
+    SDL_ShowCursor(SDL_DISABLE);
+
+    const float dt = std::clamp(io.DeltaTime, 0.0f, 0.08f);
+    const bool hovering_item = ImGui::IsAnyItemHovered();
+    const bool mouse_down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    cursor_hover_t_ = smooth_toward(cursor_hover_t_, hovering_item ? 1.0f : 0.0f, 18.0f, dt);
+    cursor_click_t_ = smooth_toward(cursor_click_t_, mouse_down ? 1.0f : 0.0f, 26.0f, dt);
+
+    const ImVec2 flake_c = io.MousePos;
+    const float sc = 1.0f - 0.10f * cursor_click_t_;
+    const float radius = (9.6f + 1.3f * cursor_hover_t_) * sc;
+    const float spin = anim_time_ * (0.45f + 0.90f * cursor_hover_t_);
+
+    const int glow_add = static_cast<int>(28.0f * cursor_hover_t_ + 16.0f * cursor_click_t_);
+    const ImU32 fill_col = IM_COL32(
+        std::min(255, 202 + glow_add),
+        std::min(255, 236 + glow_add),
+        255, 250);
+    const ImU32 outline_col = IM_COL32(17, 19, 24, 245);
+
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    if (cursor_hover_t_ > 0.04f || cursor_click_t_ > 0.04f) {
+        const int aura_a = static_cast<int>(42.0f * cursor_hover_t_ + 48.0f * cursor_click_t_);
+        dl->AddCircleFilled(flake_c, radius * 1.28f, IM_COL32(191, 234, 255, aura_a), 24);
+    }
+
+    auto draw_snowflake_pass = [&](ImU32 col, float arm_w, float barb_w, bool draw_hex_ring) {
+        constexpr float kTwoPi = 6.28318530f;
+        ImVec2 hex_pts[6];
+        for (int k = 0; k < 6; ++k) {
+            const float a = spin + (kTwoPi * static_cast<float>(k)) / 6.0f;
+            const float ca = std::cos(a);
+            const float sa = std::sin(a);
+            hex_pts[k] = ImVec2(flake_c.x + ca * (radius * 0.28f),
+                                flake_c.y + sa * (radius * 0.28f));
+
+            const ImVec2 tip_arm(flake_c.x + ca * radius, flake_c.y + sa * radius);
+            dl->AddLine(flake_c, tip_arm, col, arm_w);
+
+            // Outer & inner crystalline chevron barbs along each of the 6 arms.
+            const ImVec2 outer_mid(flake_c.x + ca * (radius * 0.70f),
+                                   flake_c.y + sa * (radius * 0.70f));
+            const float outer_len = radius * 0.34f;
+            const ImVec2 inner_mid(flake_c.x + ca * (radius * 0.44f),
+                                   flake_c.y + sa * (radius * 0.44f));
+            const float inner_len = radius * 0.22f;
+            for (int side : {-1, 1}) {
+                const float ba = a + static_cast<float>(side) * 0.88f;
+                const float bca = std::cos(ba);
+                const float bsa = std::sin(ba);
+                dl->AddLine(outer_mid,
+                            ImVec2(outer_mid.x + bca * outer_len, outer_mid.y + bsa * outer_len),
+                            col, barb_w);
+                dl->AddLine(inner_mid,
+                            ImVec2(inner_mid.x + bca * inner_len, inner_mid.y + bsa * inner_len),
+                            col, barb_w);
+            }
+        }
+        if (draw_hex_ring) {
+            dl->AddPolyline(hex_pts, 6, col, ImDrawFlags_Closed, barb_w);
+        }
+    };
+
+    draw_snowflake_pass(outline_col, 2.9f, 2.2f, true);
+    draw_snowflake_pass(fill_col, 1.5f, 1.1f, true);
+    dl->AddCircleFilled(flake_c, 2.2f * sc, outline_col, 12);
+    dl->AddCircleFilled(flake_c, 1.3f * sc, IM_COL32(244, 252, 255, 255), 12);
+}
+
 void OverlayUI::update_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg, bool ui_interactive) {
     if (!ui_interactive || !GImGui || explicit_sfx_played_) return;
 
@@ -927,11 +1046,11 @@ void OverlayUI::update_ui_sound(InputAudioSystem& input_audio, const HostConfig&
 
     if (!activated_item && !clicked_item) return;
 
-    const ImGuiID target_id =
-        (g.ActiveId != 0 && !is_window_drag)
-            ? g.ActiveId
-            : (g.NavActivatePressedId != 0 ? g.NavActivatePressedId : g.HoveredId);
-    if (target_id != 0 && suppressed_sfx_ids_.count(static_cast<unsigned int>(target_id)) != 0) {
+    auto is_suppressed = [&](ImGuiID id) {
+        return id != 0 && suppressed_sfx_ids_.count(static_cast<unsigned int>(id)) != 0;
+    };
+    if ((activated_item && (is_suppressed(g.ActiveId) || is_suppressed(g.NavActivatePressedId))) ||
+        (clicked_item && (is_suppressed(g.HoveredId) || is_suppressed(g.ActiveId)))) {
         return;
     }
     trigger_ui_sound(input_audio, cfg);
@@ -956,6 +1075,11 @@ OverlayActions OverlayUI::render(LibretroHost& host,
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     } else {
         io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    }
+    if (cfg.snowflake_cursor) {
+        io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    } else {
+        io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
     }
 
     ImGui_ImplOpenGL3_NewFrame();
@@ -1023,6 +1147,7 @@ OverlayActions OverlayUI::render(LibretroHost& host,
     }
     update_ui_sound(input_audio, cfg, ui_interactive);
     render_splash_screen(input_audio, cfg);
+    render_snowflake_cursor(ui_interactive, cfg);
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -1345,9 +1470,46 @@ void OverlayUI::render_controls_tab(const InputAudioSystem& input_audio) {
     }
 }
 
-void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
-                                      HostConfig& cfg, OverlayActions& actions) {
+void OverlayUI::render_appearance_options(InputAudioSystem& input_audio, HostConfig& cfg,
+                                          OverlayActions& actions) {
+    push_bold();
+    ImGui::TextColored(rgba(HostPalette::kAccentCyan), "Apariencia y Rendimiento de Interfaz");
+    pop_font();
     ImGui::Spacing();
+
+    const char* cursor_items[] = {
+        "Copo de nieve vectorial (Predeterminado)",
+        "Cursor predeterminado del sistema",
+    };
+    int cursor_idx = cfg.snowflake_cursor ? 0 : 1;
+    if (combo_with_sfx("Cursor del raton", &cursor_idx, cursor_items, 2, 340.0f,
+                       input_audio, cfg, UiSfx::Button, true)) {
+        cfg.snowflake_cursor = (cursor_idx == 0);
+        actions.request_save_config = true;
+    }
+
+    const char* bg_values[] = {"vivid", "subtle", "minimal"};
+    const char* bg_labels[] = {
+        "Animado con destellos y fondo (Predeterminado)",
+        "Clasico sutil (como antes)",
+        "Simple sin particulas ni imagen (Rendimiento)",
+    };
+    int bg_idx = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (cfg.background_mode == bg_values[i]) {
+            bg_idx = i;
+            break;
+        }
+    }
+    if (combo_with_sfx("Fondo de interfaz", &bg_idx, bg_labels, 3, 340.0f,
+                       input_audio, cfg, UiSfx::Button, false)) {
+        cfg.background_mode = bg_values[bg_idx];
+        actions.request_save_config = true;
+    }
+}
+
+void OverlayUI::render_common_settings(InputAudioSystem& input_audio, HostConfig& cfg,
+                                       OverlayActions& actions, bool show_stretch) {
     float audio_pct = cfg.audio_volume * 100.0f;
     if (ImGui::SliderFloat("Volumen Audio", &audio_pct, 0.0f, 100.0f, "%.0f%%")) {
         cfg.audio_volume = std::clamp(audio_pct / 100.0f, 0.0f, 1.0f);
@@ -1357,8 +1519,10 @@ void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& inpu
         cfg.ui_sound_volume = std::clamp(ui_pct / 100.0f, 0.0f, 1.0f);
     }
     checkbox_with_sfx("Filtro Scanlines CRT", &cfg.crt_scanlines, input_audio, cfg);
-    ImGui::SameLine();
-    checkbox_with_sfx("Estirar a ventana (ignorar 16:9)", &cfg.stretch_to_window, input_audio, cfg);
+    if (show_stretch) {
+        ImGui::SameLine();
+        checkbox_with_sfx("Estirar a ventana (ignorar 16:9)", &cfg.stretch_to_window, input_audio, cfg);
+    }
     ImGui::SameLine();
     checkbox_with_sfx("Mostrar FPS", &cfg.show_fps, input_audio, cfg);
     if (checkbox_with_sfx("Usar explorador de archivos del sistema al agregar juegos",
@@ -1366,6 +1530,18 @@ void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& inpu
         actions.request_save_config = true;
     }
 
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    render_appearance_options(input_audio, cfg, actions);
+}
+
+void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
+                                      HostConfig& cfg, OverlayActions& actions) {
+    ImGui::Spacing();
+    render_common_settings(input_audio, cfg, actions, true);
+
+    ImGui::Spacing();
     if (button_with_sfx("Guardar ajustes en host.cfg", 0.0f, 0.0f, UiSfx::Confirm,
                         input_audio, cfg)) {
         actions.request_save_config = true;
