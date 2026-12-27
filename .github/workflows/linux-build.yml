@@ -42,7 +42,7 @@ jobs:
                 build-essential g++ make pkg-config \
                 libsdl2-dev libpng-dev zlib1g-dev libgl1-mesa-dev \
                 fakeroot dpkg-dev desktop-file-utils \
-                curl unzip binutils file
+                curl unzip binutils file ca-certificates git
               bash scripts/setup_deps.sh
               make deb
               bash scripts/build_appimage.sh
