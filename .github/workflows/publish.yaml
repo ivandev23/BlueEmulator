@@ -1,7 +1,16 @@
 name: Publish
 
 on:
-  workflow_dispatch:            # manual run: only builds + artifacts
+  workflow_dispatch:            # manual run: builds + artifacts (+ optional release, see inputs)
+    inputs:
+      create_release:
+        description: "Create/update a GitHub Release with the built artifacts"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Release tag to use when create_release is on (ignored on tag pushes)"
+        type: string
+        default: "v1.0.1"
   push:
     tags: ["v*"]                # tag vX.Y.Z: builds + GitHub Release
 
@@ -16,7 +25,7 @@ jobs:
     uses: ./.github/workflows/windows-build.yml
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release
     needs: [build-linux, build-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -32,5 +41,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/*
           generate_release_notes: true
