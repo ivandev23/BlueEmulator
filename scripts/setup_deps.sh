@@ -8,19 +8,19 @@ mkdir -p cores system saves config third_party/libretro third_party/audio third_
 
 if [ ! -f third_party/audio/dr_mp3.h ]; then
   echo "[0/4] Descargando dr_mp3.h..."
-  curl -sSL "https://raw.githubusercontent.com/mackron/dr_libs/master/dr_mp3.h" -o third_party/audio/dr_mp3.h
+  curl -fsSL "https://raw.githubusercontent.com/mackron/dr_libs/master/dr_mp3.h" -o third_party/audio/dr_mp3.h
 fi
 
 echo "[1/4] Descargando ppsspp_libretro.so..."
-curl -sSL "https://buildbot.libretro.com/nightly/linux/x86_64/latest/ppsspp_libretro.so.zip" -o third_party/tmp/ppsspp_libretro.so.zip
+curl -fsSL "https://buildbot.libretro.com/nightly/linux/x86_64/latest/ppsspp_libretro.so.zip" -o third_party/tmp/ppsspp_libretro.so.zip
 unzip -o third_party/tmp/ppsspp_libretro.so.zip -d cores/
 
 echo "[2/4] Descargando assets de sistema de PPSSPP..."
-curl -sSL "https://buildbot.libretro.com/assets/system/PPSSPP.zip" -o third_party/tmp/PPSSPP.zip
+curl -fsSL "https://buildbot.libretro.com/assets/system/PPSSPP.zip" -o third_party/tmp/PPSSPP.zip
 unzip -qo third_party/tmp/PPSSPP.zip -d system/
 
 echo "[3/4] Descargando libretro.h y Dear ImGui..."
-curl -sSL "https://raw.githubusercontent.com/libretro/libretro-common/master/include/libretro.h" -o third_party/libretro/libretro.h
+curl -fsSL "https://raw.githubusercontent.com/libretro/libretro-common/master/include/libretro.h" -o third_party/libretro/libretro.h
 if [ ! -d "third_party/imgui" ]; then
   git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui
   rm -rf third_party/imgui/.git

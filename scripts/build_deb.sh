@@ -67,7 +67,7 @@ Section: games
 Priority: optional
 Architecture: $ARCH
 Installed-Size: $INSTALLED_KB
-Depends: libc6 (>= 2.35), libsdl2-2.0-0 (>= 2.0.18), libpng16-16t64 | libpng16-16, zlib1g, libgl1, libstdc++6 (>= 11)
+Depends: libc6 (>= 2.43), libsdl2-2.0-0 (>= 2.0.18), libpng16-16t64 | libpng16-16, zlib1g, libgl1, libstdc++6 (>= 15)
 Recommends: zenity | kdialog
 Maintainer: BlueEmulator <blueemulator@local>
 Description: Emulador de PSP dedicado basado en PPSSPP Libretro
