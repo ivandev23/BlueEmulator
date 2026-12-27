@@ -98,10 +98,14 @@ deb:
 	$(MAKE) TARGET=native all
 	./scripts/build_deb.sh
 
+appimage:
+	$(MAKE) TARGET=native all
+	./scripts/build_appimage.sh
+
 win64:
 	./scripts/build_win64.sh
 
 docs:
 	./scripts/build_docs.sh
 
-.PHONY: all clean deb win64 docs
+.PHONY: all clean deb appimage win64 docs

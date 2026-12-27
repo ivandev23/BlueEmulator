@@ -2,6 +2,7 @@ name: Build Windows x64 (.exe)
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [ main ]
     paths:
