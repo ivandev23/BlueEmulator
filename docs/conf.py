@@ -33,6 +33,7 @@ html_logo = "../assets/icon.png"
 html_favicon = "../assets/icon.ico"
 html_static_path = ["_static"]
 html_css_files = ["blue_theme.css"]
+html_js_files = ["lightbox.js"]
 
 html_theme_options = {
     "sidebar_hide_name": False,
