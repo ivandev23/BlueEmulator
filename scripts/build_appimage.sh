@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="BlueEmulator"
-PKG_VERSION="1.0.0"
+PKG_VERSION="1.0.2"
 ARCH="x86_64"
 
 APP_DIR="$ROOT_DIR/build/appimage/AppDir"

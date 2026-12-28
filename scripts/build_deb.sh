@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="blue-emulator"
-PKG_VERSION="1.0.0"
+PKG_VERSION="1.0.2"
 ARCH="$(dpkg --print-architecture)"
 STAGE_DIR="$ROOT_DIR/build/deb/${PKG_NAME}_${PKG_VERSION}_${ARCH}"
 OUT_DIR="$ROOT_DIR/dist"

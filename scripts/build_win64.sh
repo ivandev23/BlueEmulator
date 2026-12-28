@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="BlueEmulator"
-PKG_VERSION="1.0.0"
+PKG_VERSION="1.0.2"
 STAGE_DIR="$ROOT_DIR/build/win64_stage/${PKG_NAME}-${PKG_VERSION}-win64"
 OUT_DIR="$ROOT_DIR/dist"
 OUT_ZIP="$OUT_DIR/${PKG_NAME}-${PKG_VERSION}-win64-portable.zip"

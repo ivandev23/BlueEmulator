@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -24,6 +25,19 @@ inline ImVec4 rgba(const float c[4]) {
 float smooth_toward(float current, float target, float speed, float dt) {
     float t = 1.0f - std::exp(-speed * std::clamp(dt, 0.0f, 0.1f));
     return current + (target - current) * t;
+}
+
+UiSfx sfx_for_core_option_value(const std::string& raw_val) {
+    std::string val = raw_val;
+    std::transform(val.begin(), val.end(), val.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (val == "enabled" || val == "true" || val == "on" || val == "yes") {
+        return UiSfx::ToggleOn;
+    }
+    if (val == "disabled" || val == "false" || val == "off" || val == "no" || val == "none") {
+        return UiSfx::ToggleOff;
+    }
+    return UiSfx::Confirm;
 }
 
 struct CharacterMoves {
@@ -400,17 +414,38 @@ bool OverlayUI::init(SDL_Window* window, SDL_GLContext gl_ctx,
     fs::path bold_fallback = fallback_font_dir / "Roboto_SemiCondensed-Bold.ttf";
     fs::path mono_path = fallback_font_dir / "Inconsolata-Regular.ttf";
 
+    const bool has_reg_fallback = !fallback_font_dir.empty() && fs::exists(reg_fallback, ec);
+    const bool has_bold_fallback = !fallback_font_dir.empty() && fs::exists(bold_fallback, ec);
+
+    // Excluir dígitos (0-9) de PixelifySans para renderizar los números con Roboto limpia.
+    static const ImWchar kExcludeDigits[] = { '0', '9', 0 };
+    auto load_pixel_with_clean_digits = [&](float pixel_size, const fs::path& digit_font, bool has_digit_font) -> ImFont* {
+        ImFontConfig cfg = pixel_cfg;
+        if (has_digit_font) {
+            cfg.GlyphExcludeRanges = kExcludeDigits;
+        }
+        ImFont* font = io.Fonts->AddFontFromFileTTF(pixel_path.u8string().c_str(), pixel_size, &cfg);
+        if (font && has_digit_font) {
+            ImFontConfig merge_cfg;
+            merge_cfg.MergeMode = true;
+            merge_cfg.DstFont = font;
+            io.Fonts->AddFontFromFileTTF(digit_font.u8string().c_str(), pixel_size * 0.96f, &merge_cfg);
+        }
+        return font;
+    };
+
     if (!app_font_dir.empty() && fs::exists(pixel_path, ec)) {
-        font_regular_ = io.Fonts->AddFontFromFileTTF(pixel_path.u8string().c_str(), 16.5f, &pixel_cfg);
-        font_bold_ = io.Fonts->AddFontFromFileTTF(pixel_path.u8string().c_str(), 18.0f, &pixel_cfg);
+        font_regular_ = load_pixel_with_clean_digits(16.5f, reg_fallback, has_reg_fallback);
+        const fs::path& bold_digit_font = has_bold_fallback ? bold_fallback : reg_fallback;
+        font_bold_ = load_pixel_with_clean_digits(18.0f, bold_digit_font, has_bold_fallback || has_reg_fallback);
     }
-    if (!fallback_font_dir.empty() && fs::exists(reg_fallback, ec)) {
+    if (has_reg_fallback) {
         font_small_ = io.Fonts->AddFontFromFileTTF(reg_fallback.u8string().c_str(), 14.5f);
         if (!font_regular_) {
             font_regular_ = io.Fonts->AddFontFromFileTTF(reg_fallback.u8string().c_str(), 16.5f);
         }
     }
-    if (!fallback_font_dir.empty() && fs::exists(bold_fallback, ec)) {
+    if (has_bold_fallback) {
         font_title_ = io.Fonts->AddFontFromFileTTF(bold_fallback.u8string().c_str(), 18.0f);
         if (!font_bold_) {
             font_bold_ = font_title_;
@@ -917,7 +952,7 @@ bool OverlayUI::button_with_sfx(const char* label, float w, float h, UiSfx kind,
 bool OverlayUI::combo_with_sfx(const char* label, int* current_idx, const char* const items[],
                                int count, float width, InputAudioSystem& input_audio,
                                const HostConfig& cfg, UiSfx change_sfx,
-                               bool toggle_sfx_by_zero) {
+                               const UiSfx* item_sfx) {
     if (!current_idx || count <= 0) return false;
     *current_idx = std::clamp(*current_idx, 0, count - 1);
     ImGui::SetNextItemWidth(width);
@@ -927,15 +962,13 @@ bool OverlayUI::combo_with_sfx(const char* label, int* current_idx, const char* 
             const bool is_sel = (*current_idx == i);
             const bool clicked = ImGui::Selectable(items[i], is_sel);
             suppress_last_item_auto_sfx();
-            if (clicked && *current_idx != i) {
-                *current_idx = i;
-                changed = true;
-                const UiSfx sfx = toggle_sfx_by_zero
-                                      ? (i == 0 ? UiSfx::ToggleOn : UiSfx::ToggleOff)
-                                      : change_sfx;
+            if (clicked) {
+                const UiSfx sfx = item_sfx ? item_sfx[i] : change_sfx;
+                if (*current_idx != i) {
+                    *current_idx = i;
+                    changed = true;
+                }
                 trigger_ui_sound(input_audio, cfg, 1.0f, sfx);
-            } else if (clicked) {
-                trigger_ui_sound(input_audio, cfg, 1.0f, UiSfx::Button);
             }
             if (is_sel) {
                 ImGui::SetItemDefaultFocus();
@@ -1301,6 +1334,7 @@ void OverlayUI::render_main_overlay(LibretroHost& host,
                 if (ImGui::Button("Cerrar Programa", ImVec2(150.0f, 32.0f))) {
                     actions.request_quit = true;
                 }
+                suppress_last_item_auto_sfx();
                 ImGui::EndTabItem();
             }
 
@@ -1377,7 +1411,8 @@ void OverlayUI::render_movelist_tab() {
     ImGui::Separator();
     ImGui::Spacing();
 
-    ImGui::BeginChild("CharList", ImVec2(175.0f, 0.0f), true);
+    const float move_h = std::max(320.0f, ImGui::GetContentRegionAvail().y);
+    ImGui::BeginChild("CharList", ImVec2(175.0f, move_h), ImGuiChildFlags_Borders);
     int char_count = static_cast<int>(sizeof(kCharacters) / sizeof(kCharacters[0]));
     for (int i = 0; i < char_count; ++i) {
         if (ImGui::Selectable(kCharacters[i].name, selected_char_ == i)) {
@@ -1392,7 +1427,7 @@ void OverlayUI::render_movelist_tab() {
 
     ImGui::SameLine();
 
-    ImGui::BeginChild("MoveTable", ImVec2(0.0f, 0.0f), true);
+    ImGui::BeginChild("MoveTable", ImVec2(0.0f, move_h), ImGuiChildFlags_Borders);
     const auto& ch = kCharacters[selected_char_];
     push_bold(20.0f);
     ImGui::TextColored(rgba(HostPalette::kAccentCyan), "%s", ch.name);
@@ -1481,9 +1516,10 @@ void OverlayUI::render_appearance_options(InputAudioSystem& input_audio, HostCon
         "Copo de nieve vectorial (Predeterminado)",
         "Cursor predeterminado del sistema",
     };
+    static constexpr UiSfx kCursorSfx[] = {UiSfx::ToggleOn, UiSfx::ToggleOff};
     int cursor_idx = cfg.snowflake_cursor ? 0 : 1;
     if (combo_with_sfx("Cursor del raton", &cursor_idx, cursor_items, 2, 340.0f,
-                       input_audio, cfg, UiSfx::Button, true)) {
+                       input_audio, cfg, UiSfx::Confirm, kCursorSfx)) {
         cfg.snowflake_cursor = (cursor_idx == 0);
         actions.request_save_config = true;
     }
@@ -1494,6 +1530,7 @@ void OverlayUI::render_appearance_options(InputAudioSystem& input_audio, HostCon
         "Clasico sutil (como antes)",
         "Simple sin particulas ni imagen (Rendimiento)",
     };
+    static constexpr UiSfx kBgSfx[] = {UiSfx::ToggleOn, UiSfx::Confirm, UiSfx::ToggleOff};
     int bg_idx = 0;
     for (int i = 0; i < 3; ++i) {
         if (cfg.background_mode == bg_values[i]) {
@@ -1502,7 +1539,7 @@ void OverlayUI::render_appearance_options(InputAudioSystem& input_audio, HostCon
         }
     }
     if (combo_with_sfx("Fondo de interfaz", &bg_idx, bg_labels, 3, 340.0f,
-                       input_audio, cfg, UiSfx::Button, false)) {
+                       input_audio, cfg, UiSfx::Confirm, kBgSfx)) {
         cfg.background_mode = bg_values[bg_idx];
         actions.request_save_config = true;
     }
@@ -1537,7 +1574,8 @@ void OverlayUI::render_common_settings(InputAudioSystem& input_audio, HostConfig
 }
 
 void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
-                                      HostConfig& cfg, OverlayActions& actions) {
+                                      HostConfig& cfg, OverlayActions& actions,
+                                      bool embed_in_scroll) {
     ImGui::Spacing();
     render_common_settings(input_audio, cfg, actions, true);
 
@@ -1555,7 +1593,20 @@ void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& inpu
     ImGui::InputTextWithHint("##opt_filter", "Filtrar opcion (ej: resolution, texture, frameskip)...",
                              core_filter_buf_, sizeof(core_filter_buf_));
 
-    ImGui::BeginChild("CoreOpts", ImVec2(0.0f, 0.0f), true);
+    // Dentro de DetailPanel (modo lista / ficha) el contenedor crece con el contenido para que el
+    // panel padre haga scroll continuo sin colapsar a unos pocos pixeles ni atrapar la rueda.
+    if (embed_in_scroll) {
+        ImGui::BeginChild("CoreOpts", ImVec2(0.0f, 0.0f),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+                              ImGuiChildFlags_AlwaysAutoResize,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    } else {
+        const float core_h = std::max(220.0f, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginChild("CoreOpts", ImVec2(0.0f, core_h), ImGuiChildFlags_Borders);
+    }
+
+    int shown_opts = 0;
+    const float combo_w = std::min(240.0f, std::max(140.0f, ImGui::GetContentRegionAvail().x * 0.45f));
     for (const auto& opt : host.options()) {
         if (!opt.visible) continue;
         if (!contains_icase(opt.desc, core_filter_buf_) &&
@@ -1572,26 +1623,32 @@ void OverlayUI::render_video_core_tab(LibretroHost& host, InputAudioSystem& inpu
             }
         }
 
+        std::vector<const char*> opt_labels;
+        std::vector<UiSfx> opt_sfx;
+        opt_labels.reserve(opt.values.size());
+        opt_sfx.reserve(opt.values.size());
+        for (const auto& val : opt.values) {
+            opt_labels.push_back(val.label.c_str());
+            opt_sfx.push_back(sfx_for_core_option_value(val.value));
+        }
+
+        ++shown_opts;
         ImGui::PushID(opt.key.c_str());
-        ImGui::SetNextItemWidth(240.0f);
-        const char* preview = opt.values[current_idx].label.c_str();
-        if (ImGui::BeginCombo(opt.desc.c_str(), preview)) {
-            for (int i = 0; i < static_cast<int>(opt.values.size()); ++i) {
-                bool sel = (i == current_idx);
-                if (ImGui::Selectable(opt.values[i].label.c_str(), sel)) {
-                    host.set_option_value(opt.key, opt.values[i].value);
-                    if (opt.key == "ppsspp_internal_resolution") {
-                        cfg.internal_resolution = opt.values[i].value;
-                    }
-                }
-                if (sel) ImGui::SetItemDefaultFocus();
+        if (combo_with_sfx(opt.desc.c_str(), &current_idx, opt_labels.data(),
+                           static_cast<int>(opt_labels.size()), combo_w, input_audio, cfg,
+                           UiSfx::Confirm, opt_sfx.data())) {
+            host.set_option_value(opt.key, opt.values[current_idx].value);
+            if (opt.key == "ppsspp_internal_resolution") {
+                cfg.internal_resolution = opt.values[current_idx].value;
             }
-            ImGui::EndCombo();
         }
         if (!opt.info.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             ImGui::SetTooltip("%s", opt.info.c_str());
         }
         ImGui::PopID();
+    }
+    if (shown_opts == 0) {
+        ImGui::TextDisabled("No hay opciones visibles que coincidan con el filtro.");
     }
     ImGui::EndChild();
 }
@@ -1614,7 +1671,8 @@ void OverlayUI::render_console_tab(const LibretroHost& host,
     pop_font();
     ImGui::Separator();
 
-    ImGui::BeginChild("LogScroll", ImVec2(0.0f, 0.0f), true);
+    const float log_h = std::max(260.0f, ImGui::GetContentRegionAvail().y);
+    ImGui::BeginChild("LogScroll", ImVec2(0.0f, log_h), ImGuiChildFlags_Borders);
     push_mono(14.0f);
     for (const auto& entry : host.logs()) {
         ImVec4 col(0.85f, 0.85f, 0.88f, 1.0f);

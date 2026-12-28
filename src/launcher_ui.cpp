@@ -1017,6 +1017,7 @@ void OverlayUI::render_launcher_hub(LibretroHost& host,
         if (ImGui::Button("Salir", ImVec2(74.0f, 28.0f))) {
             actions.request_quit = true;
         }
+        suppress_last_item_auto_sfx();
         ImGui::EndChild();
 
         ImGui::Spacing();
@@ -1858,7 +1859,7 @@ void OverlayUI::render_game_detail_panel(LibretroHost& host,
 
                 if (ImGui::BeginTabItem("Video y Audio", nullptr, tab_flags(1))) {
                     launcher_tab_idx_ = 1;
-                    render_video_core_tab(host, input_audio, cfg, actions);
+                    render_video_core_tab(host, input_audio, cfg, actions, true);
                     ImGui::EndTabItem();
                 }
 

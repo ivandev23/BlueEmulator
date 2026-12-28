@@ -3,7 +3,7 @@
 Unicode true
 SetCompressor /SOLID lzma
 
-Name "BlueEmulator 1.0.0"
+Name "BlueEmulator 1.0.2"
 OutFile "${OUT_EXE}"
 InstallDir "$LOCALAPPDATA\BlueEmulator"
 InstallDirRegKey HKCU "Software\BlueEmulator" "InstallDir"
@@ -36,7 +36,7 @@ Section "BlueEmulator" SecMain
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BlueEmulator" \
         "DisplayName" "BlueEmulator"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BlueEmulator" \
-        "DisplayVersion" "1.0.0"
+        "DisplayVersion" "1.0.2"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BlueEmulator" \
         "Publisher" "BlueEmulator"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BlueEmulator" \

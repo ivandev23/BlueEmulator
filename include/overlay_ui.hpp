@@ -178,7 +178,8 @@ private:
     void render_options_modal(InputAudioSystem& input_audio, HostConfig& cfg,
                               OverlayActions& actions);
     void render_video_core_tab(LibretroHost& host, InputAudioSystem& input_audio,
-                               HostConfig& cfg, OverlayActions& actions);
+                               HostConfig& cfg, OverlayActions& actions,
+                               bool embed_in_scroll = false);
     void render_console_tab(const LibretroHost& host,
                             const GLRenderer& renderer,
                             const InputAudioSystem& input_audio,
@@ -217,7 +218,7 @@ private:
     bool combo_with_sfx(const char* label, int* current_idx, const char* const items[],
                         int count, float width, InputAudioSystem& input_audio,
                         const HostConfig& cfg, UiSfx change_sfx,
-                        bool toggle_sfx_by_zero = false);
+                        const UiSfx* item_sfx = nullptr);
     void update_ui_sound(InputAudioSystem& input_audio, const HostConfig& cfg,
                          bool ui_interactive);
 
